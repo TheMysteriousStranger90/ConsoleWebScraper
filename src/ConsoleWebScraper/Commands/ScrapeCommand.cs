@@ -15,7 +15,7 @@ internal static class ScrapeCommand
           3    the output folder is not empty or cannot be written
           4    no answer from the site (DNS, connection, timeout)
           5    the site answered with an error status
-          6    not an HTML page, or the page is too large
+          6    not an HTML page, or the page is too large or too complex
           130  cancelled with Ctrl+C
         """;
 
@@ -42,13 +42,22 @@ internal static class ScrapeCommand
         Command command = new("scrape", Help) { url, output, force };
         command.SetAction(async (result, ct) =>
         {
-            using var host = AppHost.Build(configureServices);
-            return await host.Services.GetRequiredService<ScrapeHandler>().RunAsync(
-                result.GetRequiredValue(url),
-                result.GetValue(output),
-                result.GetValue(force),
-                result.InvocationConfiguration.Output,
-                ct);
+            using var folderPath = new StringWriter();
+            int exitCode;
+            using (var host = AppHost.Build(configureServices))
+            {
+                exitCode = await host.Services.GetRequiredService<ScrapeHandler>().RunAsync(
+                    result.GetRequiredValue(url),
+                    result.GetValue(output),
+                    result.GetValue(force),
+                    folderPath,
+                    ct);
+            }
+
+            // The log is written in the background until the host is disposed.
+            // Printing the path only now keeps it out of the middle of a log line in a terminal.
+            await result.InvocationConfiguration.Output.WriteAsync(folderPath.ToString());
+            return exitCode;
         });
         return command;
     }

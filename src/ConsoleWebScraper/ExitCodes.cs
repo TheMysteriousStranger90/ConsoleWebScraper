@@ -21,7 +21,7 @@ internal static class ExitCodes
     /// <summary>The site answered with a status other than 2xx.</summary>
     public const int HttpError = 5;
 
-    /// <summary>The answer is not an HTML page, or the page is too large.</summary>
+    /// <summary>The answer is not an HTML page, or the page is too large or too complex.</summary>
     public const int PageRejected = 6;
 
     /// <summary>Stopped with Ctrl+C: 128 + SIGINT, the shell convention.</summary>

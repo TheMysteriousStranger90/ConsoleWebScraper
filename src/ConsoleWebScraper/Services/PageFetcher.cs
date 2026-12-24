@@ -41,10 +41,19 @@ internal sealed class PageFetcher(HttpClient http, ScraperLimits limits)
         }
 
         var html = HtmlDecoder.Decode(body.GetBuffer().AsSpan(0, (int)body.Length), contentType?.CharSet);
-        return Parse(html) is { } document
-            // HttpClient always sets the request; after a redirect it holds the final address.
-            ? new PageResult.Success(response.RequestMessage!.RequestUri!, document)
-            : new PageResult.Failure(PageError.Rejected, $"The page has more than {limits.MaxNestingDepth} nested tags");
+        try
+        {
+            // The parser cannot be interrupted, so stop waiting for it instead. The process ends soon after.
+            return await Task.Run(() => Parse(html), CancellationToken.None).WaitAsync(limits.ParseTimeout, ct) is { } document
+                // HttpClient always sets the request; after a redirect it holds the final address.
+                ? new PageResult.Success(response.RequestMessage!.RequestUri!, document)
+                : new PageResult.Failure(PageError.Rejected, $"The page has more than {limits.MaxNestingDepth} nested tags");
+        }
+        catch (TimeoutException)
+        {
+            return new PageResult.Failure(
+                PageError.Rejected, $"The page is too complex to parse in {limits.ParseTimeout.TotalSeconds} seconds");
+        }
     }
 
     private HtmlDocument? Parse(string html)

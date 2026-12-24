@@ -10,7 +10,7 @@ ConsoleWebScraper is a command-line tool that saves the links, the text and the 
 
 Download `ConsoleWebScraper.exe` from [GitHub Releases](https://github.com/TheMysteriousStranger90/ConsoleWebScraper/releases/latest) or [SourceForge](https://sourceforge.net/projects/consolewebscraper/files/latest/download). It is a single file for 64-bit Windows. You don't need to install .NET or run it as administrator.
 
-The `scrape` command needs version 2.0.0 or later. Older versions have only the menu.
+The `scrape` command needs version 1.4.0 or later. Older versions have only the menu.
 
 ## Usage
 
@@ -63,7 +63,7 @@ Keep the first line if the path can contain letters outside the code page of you
 | 3 | The output folder is not empty, or cannot be written. |
 | 4 | No answer from the site: DNS, connection or timeout. |
 | 5 | The site answered with an error status, such as 404. |
-| 6 | The answer is not an HTML page, or the page is too large. |
+| 6 | The answer is not an HTML page, or the page is too large or too complex. |
 | 130 | Cancelled with Ctrl+C. |
 
 ## Result

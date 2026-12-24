@@ -318,6 +318,37 @@ public sealed class PageFetcherTests : IAsyncLifetime
         Assert.Equal(5000, page.Document.DocumentNode.Descendants("li").Count());
     }
 
+    [Fact]
+    public async Task FetchAsync_WhenParsingTakesTooLong_RejectsThePage()
+    {
+        _site.MapBytes("/list", HtmlType, SlowToParse());
+
+        var failure = Failure(await FetchAsync("/list", TestHost.FastLimits with { ParseTimeout = TimeSpan.FromMilliseconds(50) }));
+
+        Assert.Equal(PageError.Rejected, failure.Error);
+        Assert.Contains("parse", failure.Message);
+    }
+
+    [Fact]
+    public async Task FetchAsync_WhenCancelledDuringParsing_StopsAtOnce()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _site.Map("/list", async context =>
+        {
+            await WriteAsync(context, HtmlType, SlowToParse());
+            cancellation.CancelAfter(TimeSpan.FromMilliseconds(300));
+        });
+        using var host = TestHost.Create();
+        var fetcher = host.Services.GetRequiredService<PageFetcher>();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fetcher.FetchAsync(new Uri(_site.BaseUri, "/list"), cancellation.Token));
+    }
+
+    // Takes the parser a second or more, depending on the computer.
+    private static byte[] SlowToParse() =>
+        Encoding.ASCII.GetBytes("<ul>" + string.Concat(Enumerable.Repeat("<li><a href=x>x</a>", 10_000)));
+
     private Task<PageResult> FetchAsync(string path, ScraperLimits? limits = null) =>
         FetchAsync(new Uri(_site.BaseUri, path), limits);
 

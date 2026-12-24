@@ -10,6 +10,9 @@ internal sealed record ScraperLimits
     /// <summary>The parser slows down quadratically with depth. Browsers stop at 512 levels.</summary>
     public int MaxNestingDepth { get; init; } = 1000;
 
+    /// <summary>Some markup, such as thousands of unclosed list items, takes the parser quadratic time.</summary>
+    public TimeSpan ParseTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     public int MaxParallelImages { get; init; } = 5;
 
     /// <summary>Time to get the response headers, for one attempt.</summary>

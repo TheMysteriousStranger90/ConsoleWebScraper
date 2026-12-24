@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v2.0.0 tests the code, builds the Windows program and publishes a GitHub release.
+# Pushing a tag such as v1.4.0 tests the code, builds the Windows program and publishes a GitHub release.
 on:
   push:
     tags: ['v*']
