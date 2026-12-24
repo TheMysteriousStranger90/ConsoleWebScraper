@@ -2,6 +2,18 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Keeps line numbers in error reports without a separate .pdb file. -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <!--
+    dotnet publish makes one file that runs without .NET installed. These settings do not affect a normal build.
+    No trimming: the parser and the host are not guaranteed to work after it.
+  -->
+  <PropertyGroup>
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>

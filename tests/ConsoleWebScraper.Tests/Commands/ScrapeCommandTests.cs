@@ -243,7 +243,7 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         var exitCode = await RunAsync("--version");
 
         Assert.Equal(0, exitCode);
-        Assert.StartsWith("2.0.0", _output.ToString());
+        Assert.StartsWith(AppVersion.Current, _output.ToString());
     }
 
     private Task<int> RunAsync(params string[] args) => RunUntilCancelledAsync(args, Ct);

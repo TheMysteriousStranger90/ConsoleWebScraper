@@ -9,3 +9,4 @@ riderModule.iml
 bin/
 obj/
 *.user
+/publish/

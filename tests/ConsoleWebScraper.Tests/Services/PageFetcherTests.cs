@@ -99,7 +99,7 @@ public sealed class PageFetcherTests : IAsyncLifetime
 
         await FetchAsync("/page");
 
-        Assert.Equal("ConsoleWebScraper/2.0.0", userAgent);
+        Assert.Equal($"ConsoleWebScraper/{AppVersion.Current}", userAgent);
     }
 
     [Theory]
