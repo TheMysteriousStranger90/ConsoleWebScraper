@@ -103,6 +103,56 @@ public sealed class TextExtractorTests
         Assert.Equal(["one", "two"], text.SelectMany(block => block.Split('\n')));
     }
 
+    // Editors often wrap the text of every cell in a paragraph.
+    [Theory]
+    [InlineData("<tr><th><p>Name</p></th><th><p>Price</p></th></tr>")]
+    [InlineData("<tr>\n <td><div><p align=left> Name </p></div></td>\n <td>Price</td>\n</tr>")]
+    [InlineData("<tr><td><p></p><p>Name</p></td><td><p>Pri<b>ce</b></p><p>&nbsp;</p></td></tr>")]
+    public void Extract_WithParagraphInsideCells_KeepsTheRowOnOneLine(string row)
+    {
+        var text = Extract($"<table>{row}<tr><td><p>Tea</p></td><td><p>5</p></td></tr></table><p>After</p>");
+
+        Assert.Equal(["Name | Price", "Tea | 5", "After"], text);
+    }
+
+    [Fact]
+    public void Extract_WithLineBreakInsideACell_KeepsTheRowOnOneLine()
+    {
+        var text = Extract("<table><tr><td>Tea<br>green</td><td>5</td></tr></table>");
+
+        Assert.Equal(["Tea green | 5"], text);
+    }
+
+    // Old pages use tables for the layout, with whole articles in one cell.
+    [Fact]
+    public void Extract_WithSeveralBlocksInACell_KeepsThemApart()
+    {
+        var text = Extract("""
+            <table><tr>
+              <td>Menu</td><td><h1>Title</h1><p>One</p><p>Two</p></td><td>Side</td><td><p>bar</p></td>
+            </tr></table>
+            """);
+
+        Assert.Equal(["Menu", "Title", "One", "Two", "Side | bar"], text);
+    }
+
+    [Fact]
+    public void Extract_WithListInACell_KeepsTheMarkers()
+    {
+        var blocks = TextExtractor.Extract(Parse("<table><tr><td>Tea</td><td><ul><li>green</li></ul></td></tr></table>"));
+
+        Assert.Equal([new(BlockKind.Paragraph, "Tea"), new(BlockKind.Paragraph, "green", Marker: "- ")], blocks);
+    }
+
+    [Fact]
+    public void Extract_WithNestedTables_JoinsOnlyTheInnerRow()
+    {
+        var text = Extract(
+            "<table><tr><td>a<table><tr><td><p>b</p></td><td><p>c</p></td></tr></table></td><td>d</td></tr></table>");
+
+        Assert.Equal(["a", "b | c", "d"], text);
+    }
+
     // Menus are often written without spaces between the links: styles add them.
     [Fact]
     public void Extract_WithAdjacentLinks_KeepsTheWordsApart()

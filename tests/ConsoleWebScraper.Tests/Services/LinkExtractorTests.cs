@@ -109,6 +109,16 @@ public sealed class LinkExtractorTests
     }
 
     [Fact]
+    public void Extract_WhenReadingStopsInsideATableCell_KeepsTheTextReadSoFar()
+    {
+        var cell = string.Concat(Enumerable.Repeat("<i>a</i>", 2000));
+
+        var link = Assert.Single(ExtractLinks($"<a href=/a><table><tr><td>{cell}</td></tr></table></a>"));
+
+        Assert.StartsWith("aaa", link.Text);
+    }
+
+    [Fact]
     public void Extract_WithVeryLongText_CutsItWithoutBreakingACharacter()
     {
         var link = Assert.Single(ExtractLinks($"<a href=/a>x{string.Concat(Enumerable.Repeat("😀", 1000))}</a>"));

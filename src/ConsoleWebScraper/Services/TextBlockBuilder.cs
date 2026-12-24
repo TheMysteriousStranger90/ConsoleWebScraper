@@ -15,6 +15,7 @@ internal sealed class TextBlockBuilder
 
     private bool _spacePending;
     private bool _cellPending;
+    private bool _isInJoinedCell;
 
     /// <summary>1 to 6 inside a heading, otherwise 0.</summary>
     public int HeadingLevel { get; set; }
@@ -47,12 +48,35 @@ internal sealed class TextBlockBuilder
 
     public void AppendSpace() => _spacePending = true;
 
-    /// <summary>The cells of a table row share a line.</summary>
-    public void EndCell() => _cellPending = true;
+    /// <param name="isJoined">True when the cell shares a line with the other cells of its row.</param>
+    public void StartCell(bool isJoined)
+    {
+        if (!isJoined)
+        {
+            EndBlock();
+        }
+
+        _isInJoinedCell = isJoined;
+    }
+
+    public void EndCell()
+    {
+        if (!_isInJoinedCell)
+        {
+            EndBlock();
+        }
+
+        _isInJoinedCell = false;
+        _cellPending = true;
+    }
 
     public void BreakLine()
     {
-        if (IsPreformatted || !IsAtLineStart)
+        if (_isInJoinedCell)
+        {
+            _spacePending = true;
+        }
+        else if (IsPreformatted || !IsAtLineStart)
         {
             _text.Append('\n');
         }
@@ -84,6 +108,12 @@ internal sealed class TextBlockBuilder
 
     public void EndBlock()
     {
+        if (_isInJoinedCell)
+        {
+            _spacePending = true;
+            return;
+        }
+
         var text = IsPreformatted
             ? _text.Replace("\r\n", "\n").ToString().TrimEnd().TrimStart('\n')
             : _text.ToString().TrimEnd('\n');
@@ -111,6 +141,8 @@ internal sealed class TextBlockBuilder
 
     public IReadOnlyList<TextBlock> Build()
     {
+        // Reading can stop in the middle of a cell.
+        _isInJoinedCell = false;
         EndBlock();
         return _blocks;
     }

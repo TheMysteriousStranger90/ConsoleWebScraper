@@ -79,6 +79,11 @@ internal static class TextExtractor
             else if (IsVisible(node))
             {
                 Start(node, builder);
+                if (IsCell(node) && node != root)
+                {
+                    builder.StartCell(isJoined: HasOneParagraph(node, maxNodes, maxNodeLength));
+                }
+
                 pending.Push((node, true));
                 if (node.FirstChild is { } child)
                 {
@@ -94,6 +99,14 @@ internal static class TextExtractor
     private static bool IsVisible(HtmlNode node) =>
         !_invisibleElements.Contains(node.Name)
         && (node.Name != "title" || node.ParentNode?.Name is null or "head" or "html" or "#document");
+
+    private static bool IsCell(HtmlNode node) => node.Name is "td" or "th";
+
+    // Tells a cell of a data table from a cell that holds a part of the page layout.
+    // A cell with a table inside is always layout. Stopping there also keeps the time linear for nested tables.
+    private static bool HasOneParagraph(HtmlNode cell, int maxNodes, int maxNodeLength) =>
+        !HtmlTree.Descendants(cell).Take(maxNodes).Any(node => IsCell(node) || node.Name == "table")
+        && Extract(cell, maxNodes, maxNodeLength) is [] or [{ Kind: BlockKind.Paragraph, Marker: "" }];
 
     private static void Start(HtmlNode node, TextBlockBuilder builder)
     {
@@ -118,9 +131,6 @@ internal static class TextExtractor
                 break;
             case "li":
                 builder.StartListItem();
-                break;
-            case "td" or "th":
-                builder.EndCell();
                 break;
             case "br":
                 builder.BreakLine();
@@ -152,6 +162,9 @@ internal static class TextExtractor
                 break;
             case "li":
                 builder.EndListItem();
+                break;
+            case "td" or "th":
+                builder.EndCell();
                 break;
         }
     }
