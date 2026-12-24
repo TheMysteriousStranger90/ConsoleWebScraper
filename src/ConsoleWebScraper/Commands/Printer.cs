@@ -1,6 +1,6 @@
 namespace ConsoleWebScraper.Commands;
 
-public static class Printer
+internal static class Printer
 {
     public static void StartPage()
     {

@@ -1,45 +1,36 @@
-using ConsoleWebScraper.Interfaces;
 using ConsoleWebScraper.Logging;
 using ConsoleWebScraper.Services;
 using HtmlAgilityPack;
-using Ninject;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleWebScraper.Presentation;
 
-public class Controller
+internal sealed class Controller(
+    WebScraperService webScraperService,
+    FileLoggerProvider logFile,
+    TimeProvider clock,
+    ILogger<Controller> logger)
 {
-    private readonly IWebScraperService _webScraperService;
-    private readonly HttpClient _client;
-    private string HtmlContent { get; set; }
-    private string Url { get; set; }
+    private readonly HttpClient _client = new();
 
-    private static string? path1;
-    private static string? path2;
-    private static string? path3;
-
-    public Controller(IKernel kernel)
+    public async Task<string> ScrapeAsync()
     {
-        _webScraperService = kernel.Get<WebScraperService>();
-        _client = new HttpClient();
-    }
-
-    public async Task<string> PleaseEnterAValidUrl()
-    {
-        CreateSpecialFolder();
+        var folder = CreateOutputFolder();
         Console.WriteLine("Please enter a valid URL: ");
         Console.WriteLine("\n");
 
-        Url = Console.ReadLine();
+        var url = Console.ReadLine();
+        string html;
         IReadOnlyList<Uri> links;
         IReadOnlyList<Uri> images;
 
         try
         {
-            HttpResponseMessage response = await _client.GetAsync(Url);
-            HtmlContent = await response.Content.ReadAsStringAsync();
+            using var response = await _client.GetAsync(url);
+            html = await response.Content.ReadAsStringAsync();
 
             var document = new HtmlDocument();
-            document.LoadHtml(HtmlContent);
+            document.LoadHtml(html);
 
             // HttpClient always sets the request; after a redirect it holds the final address.
             var pageUri = response.RequestMessage!.RequestUri!;
@@ -50,12 +41,12 @@ public class Controller
         catch (InvalidOperationException)
         {
             Console.WriteLine("The URL you entered is not valid. Please try again.");
-            return await PleaseEnterAValidUrl();
+            return await ScrapeAsync();
         }
 
-        await _webScraperService.SaveUrlsToDoc(path1, links);
-        await _webScraperService.SaveContentToDoc(path2, HtmlContent);
-        await _webScraperService.SaveImagesToDoc(path3!, images);
+        await webScraperService.SaveUrlsToDoc(Path.Combine(folder, "List.txt"), links);
+        await webScraperService.SaveContentToDoc(Path.Combine(folder, "Content.txt"), html);
+        await webScraperService.SaveImagesToDoc(Path.Combine(folder, "Images"), images);
 
         await Task.Delay(1000);
         Console.Clear();
@@ -63,34 +54,14 @@ public class Controller
         return "Created";
     }
 
-    public void CreateSpecialFolder()
+    private string CreateOutputFolder()
     {
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        var projectFolder = Path.Combine(desktop, "WebScrapperProject");
+        var folder = Path.Combine(desktop, "WebScrapperProject", $"{clock.GetLocalNow():yyyyMMddHHmmss}");
+        Directory.CreateDirectory(Path.Combine(folder, "Images"));
 
-        if (!Directory.Exists(projectFolder))
-        {
-            Directory.CreateDirectory(projectFolder);
-        }
-
-        var timestamp = DateTime.Now.ToString("yyyyMMddHHmmss");
-        var timestampFolder = Path.Combine(projectFolder, timestamp);
-
-        Directory.CreateDirectory(timestampFolder);
-
-        path1 = Path.Combine(timestampFolder, "List.txt");
-        path2 = Path.Combine(timestampFolder, "Content.txt");
-        path3 = Path.Combine(timestampFolder, "Images");
-
-        Directory.CreateDirectory(path3);
-
-        Logger.Initialize(timestampFolder);
-        Logger.Log("Web scraper session started", LogLevel.Info);
-    }
-
-    public string Exit()
-    {
-        Environment.Exit(0);
-        return "Exiting the application...";
+        logFile.Open(Path.Combine(folder, "scraper.log"));
+        logger.LogInformation("Web scraper session started");
+        return folder;
     }
 }

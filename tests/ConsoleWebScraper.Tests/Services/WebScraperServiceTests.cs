@@ -1,27 +1,20 @@
-using ConsoleWebScraper.Logging;
 using ConsoleWebScraper.Services;
 using ConsoleWebScraper.Tests.Infrastructure;
 using HtmlAgilityPack;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ConsoleWebScraper.Tests.Services;
 
-/// <summary>
-/// Behaviour that must survive the rewrite. The static logger allows only one test at a time,
-/// so these tests stay in one class: xUnit runs the tests of a class sequentially.
-/// </summary>
+/// <summary>Behaviour that must survive the rewrite.</summary>
 public sealed class WebScraperServiceTests : IDisposable
 {
     private const int ImageSizeLimit = 50 * 1024 * 1024;
 
     private readonly TempFolder _folder = new();
-    private readonly WebScraperService _service = new();
+    private readonly WebScraperService _service = new(NullLogger<WebScraperService>.Instance);
 
-    public WebScraperServiceTests()
-    {
-        Logger.Initialize(_folder.FullPath);
-        Directory.CreateDirectory(ImagesFolder);
-    }
+    public WebScraperServiceTests() => Directory.CreateDirectory(ImagesFolder);
 
     private string ImagesFolder => _folder.Combine("Images");
 
@@ -296,7 +289,7 @@ public sealed class WebScraperServiceTests : IDisposable
         await SaveImagesAsync($"""<img src="{address}">""", site.BaseUri);
 
         Assert.Equal([expected], SavedImages());
-        Assert.Equal(["scraper.log"], Directory.EnumerateFiles(_folder.FullPath).Select(Path.GetFileName));
+        Assert.Empty(Directory.EnumerateFiles(_folder.FullPath));
         Assert.Equal([1], await File.ReadAllBytesAsync(Path.Combine(ImagesFolder, expected), Ct));
     }
 

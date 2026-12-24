@@ -1,61 +1,37 @@
 using System.Net;
 using System.Text;
-using ConsoleWebScraper.Interfaces;
-using ConsoleWebScraper.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleWebScraper.Services;
 
-public class WebScraperService : IWebScraperService
+internal sealed class WebScraperService(ILogger<WebScraperService> logger)
 {
     private const int MaxParallelDownloads = 5;
     private const long MaxImageBytes = 50 * 1024 * 1024;
     private static readonly TimeSpan _imageTimeout = TimeSpan.FromSeconds(60);
 
-    private readonly HttpClient _httpClient;
-
-    public WebScraperService()
+    private readonly HttpClient _httpClient = new(new HttpClientHandler
     {
-        var handler = new HttpClientHandler
-        {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-        };
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(30),
+        DefaultRequestHeaders = { { "User-Agent", "Mozilla/5.0 WebScraper/1.0" } }
+    };
 
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(30)
-        };
-        _httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 WebScraper/1.0");
+    public async Task SaveUrlsToDoc(string path, IReadOnlyList<Uri> links)
+    {
+        await File.WriteAllLinesAsync(path, links.Select(link => link.AbsoluteUri));
+        logger.LogInformation("Saved {Count} URLs to {Path}", links.Count, path);
     }
 
-    public async Task SaveUrlsToDoc(string? fileName, IReadOnlyList<Uri> links)
+    public async Task SaveContentToDoc(string path, string htmlContent)
     {
-        try
-        {
-            await File.WriteAllLinesAsync(fileName, links.Select(link => link.AbsoluteUri));
-            Logger.Log($"Saved {links.Count} URLs to {fileName}", LogLevel.Success);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Error saving URLs: {ex.Message}", LogLevel.Error);
-            throw;
-        }
-    }
+        var doc = new HtmlAgilityPack.HtmlDocument();
+        doc.LoadHtml(htmlContent);
 
-    public async Task SaveContentToDoc(string? fileName, string htmlContent)
-    {
-        try
-        {
-            var doc = new HtmlAgilityPack.HtmlDocument();
-            doc.LoadHtml(htmlContent);
-
-            await File.WriteAllLinesAsync(fileName, TextExtractor.Extract(doc), Encoding.UTF8);
-            Logger.Log($"Content saved to {fileName}", LogLevel.Success);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log($"Error saving content: {ex.Message}", LogLevel.Error);
-            throw;
-        }
+        await File.WriteAllLinesAsync(path, TextExtractor.Extract(doc), Encoding.UTF8);
+        logger.LogInformation("Content saved to {Path}", path);
     }
 
     public Task SaveImagesToDoc(string folder, IReadOnlyList<Uri> images) =>
@@ -76,7 +52,7 @@ public class WebScraperService : IWebScraperService
             var mediaType = response.Content.Headers.ContentType?.MediaType;
             if (FindProblem(response, mediaType, image) is { } problem)
             {
-                Logger.Log($"Skipped {image.Address}: {problem}", LogLevel.Warning);
+                logger.LogWarning("Skipped {Address}: {Problem}", image.Address.AbsoluteUri, problem);
                 return;
             }
 
@@ -87,12 +63,12 @@ public class WebScraperService : IWebScraperService
             {
                 if (!await TrySaveAsync(response.Content, partialPath, timeout.Token))
                 {
-                    Logger.Log($"Skipped {image.Address}: larger than {MaxImageBytes} bytes", LogLevel.Warning);
+                    logger.LogWarning("Skipped {Address}: larger than {Limit} bytes", image.Address.AbsoluteUri, MaxImageBytes);
                     return;
                 }
 
                 File.Move(partialPath, filePath, overwrite: true);
-                Logger.Log($"Downloaded {fileName}", LogLevel.Success);
+                logger.LogInformation("Downloaded {FileName}", fileName);
             }
             finally
             {
@@ -102,7 +78,7 @@ public class WebScraperService : IWebScraperService
         catch (Exception ex)
         {
             // One failed image must not stop the others.
-            Logger.Log($"Error downloading {image.Address}: {ex.Message}", LogLevel.Error);
+            logger.LogError("Error downloading {Address}: {Reason}", image.Address.AbsoluteUri, ex.Message);
         }
     }
 

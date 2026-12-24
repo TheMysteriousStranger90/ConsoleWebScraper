@@ -1,0 +1,51 @@
+using ConsoleWebScraper.Commands;
+using ConsoleWebScraper.Logging;
+using ConsoleWebScraper.Presentation;
+using ConsoleWebScraper.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
+
+namespace ConsoleWebScraper;
+
+/// <summary>Builds the services of the app. The host is never started: the app runs to completion by itself.</summary>
+internal static class AppHost
+{
+    /// <param name="configure">Runs last, so tests can replace services.</param>
+    public static IHost Build(Action<IServiceCollection>? configure = null)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            // Settings come from the install folder, never from the folder the user happens to be in.
+            ContentRootPath = AppContext.BaseDirectory
+        });
+
+        ConfigureLogging(builder);
+
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<WebScraperService>();
+        builder.Services.AddSingleton<Controller>();
+        builder.Services.AddSingleton<Client>();
+        configure?.Invoke(builder.Services);
+
+        return builder.Build();
+    }
+
+    private static void ConfigureLogging(HostApplicationBuilder builder)
+    {
+        builder.Logging.ClearProviders();
+
+        // stdout is for results only, so every level goes to stderr.
+        builder.Logging.AddSimpleConsole(options =>
+        {
+            options.SingleLine = true;
+            options.ColorBehavior = Console.IsErrorRedirected ? LoggerColorBehavior.Disabled : LoggerColorBehavior.Default;
+        });
+        builder.Services.Configure<ConsoleLoggerOptions>(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+
+        // Registered as itself too: the code that creates the output folder calls Open.
+        builder.Services.AddSingleton<FileLoggerProvider>();
+        builder.Services.AddSingleton<ILoggerProvider>(services => services.GetRequiredService<FileLoggerProvider>());
+    }
+}
