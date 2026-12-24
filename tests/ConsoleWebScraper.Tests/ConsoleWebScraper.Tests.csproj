@@ -17,4 +17,9 @@
     <ProjectReference Include="..\..\src\ConsoleWebScraper\ConsoleWebScraper.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ProgramTests start the program from its own folder: the copy next to the tests lacks some assemblies. -->
+    <AssemblyMetadata Include="ProgramPath" Value="$(MSBuildProjectDirectory)\..\..\src\ConsoleWebScraper\bin\$(Configuration)\$(TargetFramework)\ConsoleWebScraper.dll" />
+  </ItemGroup>
+
 </Project>

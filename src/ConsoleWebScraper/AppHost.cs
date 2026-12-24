@@ -1,6 +1,5 @@
 using ConsoleWebScraper.Commands;
 using ConsoleWebScraper.Logging;
-using ConsoleWebScraper.Presentation;
 using ConsoleWebScraper.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,7 +8,7 @@ using Microsoft.Extensions.Logging.Console;
 
 namespace ConsoleWebScraper;
 
-/// <summary>Builds the services of the app. The host is never started: the app runs to completion by itself.</summary>
+/// <summary>Builds the services of one command. The host is never started: the app runs to completion by itself.</summary>
 internal static class AppHost
 {
     /// <param name="configure">Runs last, so tests can replace services.</param>
@@ -25,8 +24,9 @@ internal static class AppHost
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddScraperHttpClients();
-        builder.Services.AddTransient<Controller>();
-        builder.Services.AddTransient<Client>();
+        builder.Services.AddSingleton(_ => OutputSettings.Default());
+        builder.Services.AddTransient<OutputFolder>();
+        builder.Services.AddTransient<ScrapeHandler>();
         configure?.Invoke(builder.Services);
 
         return builder.Build();

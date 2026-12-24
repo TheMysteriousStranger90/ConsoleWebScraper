@@ -9,13 +9,13 @@ namespace ConsoleWebScraper.Tests;
 public sealed class AppHostTests
 {
     [Fact]
-    public void Build_ByDefault_CanCreateTheMenu()
+    public void Build_ByDefault_CanCreateTheCommand()
     {
         using var host = AppHost.Build();
 
-        var client = host.Services.GetRequiredService<Client>();
+        var handler = host.Services.GetRequiredService<ScrapeHandler>();
 
-        Assert.NotNull(client);
+        Assert.NotNull(handler);
     }
 
     [Fact]

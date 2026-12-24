@@ -2,7 +2,7 @@ namespace ConsoleWebScraper.Commands;
 
 internal static class Printer
 {
-    public static void StartPage()
+    public static void StartPage(TextWriter screen)
     {
         Console.ForegroundColor = ConsoleColor.Green;
 
@@ -17,20 +17,22 @@ internal static class Printer
                                                                 ####
                                                       
 ";
-        Console.WriteLine(title);
+        screen.WriteLine(title);
 
         string text = "Menu guide:\n";
-        Console.WriteLine(text);
+        screen.WriteLine(text);
 
         Console.ResetColor();
     }
 
-    public static void MainMenu()
+    public static void MainMenu(TextWriter screen)
     {
         Console.ForegroundColor = ConsoleColor.White;
 
         string menu = "\n1 --> Activate command\n";
         menu += "0 --> Quit\n";
-        Console.WriteLine(menu);
+        screen.WriteLine(menu);
+
+        Console.ResetColor();
     }
 }
