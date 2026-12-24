@@ -1,0 +1,12 @@
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="HtmlAgilityPack" Version="1.13.2" />
+    <PackageVersion Include="Ninject" Version="3.3.6" />
+  </ItemGroup>
+
+</Project>
