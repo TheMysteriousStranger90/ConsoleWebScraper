@@ -2,19 +2,17 @@ using ConsoleWebScraper.Services;
 using ConsoleWebScraper.Tests.Infrastructure;
 using HtmlAgilityPack;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ConsoleWebScraper.Tests.Services;
 
-/// <summary>Behaviour that must survive the rewrite.</summary>
-public sealed class WebScraperServiceTests : IDisposable
+public sealed class ImageDownloaderTests : IDisposable
 {
-    private const int ImageSizeLimit = 50 * 1024 * 1024;
+    private const int ImageSizeLimit = 1000;
 
     private readonly TempFolder _folder = new();
-    private readonly WebScraperService _service = new(NullLogger<WebScraperService>.Instance);
 
-    public WebScraperServiceTests() => Directory.CreateDirectory(ImagesFolder);
+    public ImageDownloaderTests() => Directory.CreateDirectory(ImagesFolder);
 
     private string ImagesFolder => _folder.Combine("Images");
 
@@ -23,52 +21,7 @@ public sealed class WebScraperServiceTests : IDisposable
     public void Dispose() => _folder.Dispose();
 
     [Fact]
-    public async Task SaveUrlsToDoc_WithLinks_WritesOneAddressPerLine()
-    {
-        var file = _folder.Combine("List.txt");
-        List<Uri> links = [new("https://example.com/b"), new("http://example.com/a?x=1&y=2#z")];
-
-        await _service.SaveUrlsToDoc(file, links);
-
-        Assert.Equal(["https://example.com/b", "http://example.com/a?x=1&y=2#z"], await File.ReadAllLinesAsync(file, Ct));
-    }
-
-    [Fact]
-    public async Task SaveContentToDoc_WithScriptStyleAndComment_WritesOnlyVisibleText()
-    {
-        var file = _folder.Combine("Content.txt");
-        const string html = """
-            <html><head><style>p { color: red }</style></head>
-            <body><h1>Title</h1><!-- hidden --><script>alert("x")</script><p>Body text</p></body></html>
-            """;
-
-        await _service.SaveContentToDoc(file, html);
-
-        Assert.Equal(["Title", "Body text"], await File.ReadAllLinesAsync(file, Ct));
-    }
-
-    [Fact]
-    public async Task SaveContentToDoc_WithLineBreaksAndRepeatedSpaces_CollapsesWhitespace()
-    {
-        var file = _folder.Combine("Content.txt");
-
-        await _service.SaveContentToDoc(file, "<p>one\r\n   two\t\tthree&nbsp;four</p>");
-
-        Assert.Equal(["one two three four"], await File.ReadAllLinesAsync(file, Ct));
-    }
-
-    [Fact]
-    public async Task SaveContentToDoc_WithoutText_WritesAnEmptyFile()
-    {
-        var file = _folder.Combine("Content.txt");
-
-        await _service.SaveContentToDoc(file, "<table><tr><td>&nbsp;</td></tr></table>");
-
-        Assert.Empty(await File.ReadAllLinesAsync(file, Ct));
-    }
-
-    [Fact]
-    public async Task SaveImagesToDoc_WithRelativeSource_SavesTheImageBytes()
+    public async Task DownloadAllAsync_WithRelativeSource_SavesTheImageBytes()
     {
         byte[] image = [0x89, 0x50, 0x4E, 0x47, 0x00, 0xFF];
         await using var site = await TestSite.StartAsync(Ct);
@@ -80,7 +33,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WhenOneImageIsMissing_SavesTheOthers()
+    public async Task DownloadAllAsync_WhenOneImageIsMissing_SavesTheOthers()
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapBytes("/first.png", "image/png", [1]);
@@ -94,7 +47,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WithoutImages_SendsNoRequests()
+    public async Task DownloadAllAsync_WithoutImages_SendsNoRequests()
     {
         await using var site = await TestSite.StartAsync(Ct);
 
@@ -105,7 +58,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WithManyImages_DownloadsAtMostFiveAtOnce()
+    public async Task DownloadAllAsync_WithManyImages_DownloadsAtMostFiveAtOnce()
     {
         const int imageCount = 20;
         var active = 0;
@@ -141,7 +94,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WithSameNameInDifferentFolders_KeepsBoth()
+    public async Task DownloadAllAsync_WithSameNameInDifferentFolders_KeepsBoth()
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapBytes("/a/logo.png", "image/png", [1]);
@@ -155,7 +108,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WithRepeatedImage_DownloadsItOnce()
+    public async Task DownloadAllAsync_WithRepeatedImage_DownloadsItOnce()
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapBytes("/logo.png", "image/png", [1]);
@@ -167,7 +120,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WithEntityInAddress_RequestsTheDecodedAddress()
+    public async Task DownloadAllAsync_WithEntityInAddress_RequestsTheDecodedAddress()
     {
         string? query = null;
         await using var site = await TestSite.StartAsync(Ct);
@@ -184,7 +137,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WithBaseElement_ResolvesAgainstIt()
+    public async Task DownloadAllAsync_WithBaseElement_ResolvesAgainstIt()
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapBytes("/static/logo.png", "image/png", [1]);
@@ -202,7 +155,7 @@ public sealed class WebScraperServiceTests : IDisposable
     [InlineData("/logo.png", "application/octet-stream", "logo.png")]
     [InlineData("/logo.png", "binary/octet-stream", "logo.png")]
     [InlineData("/photo.jpg", "application/jpg", "photo.jpg")]
-    public async Task SaveImagesToDoc_WithImageResponse_NamesTheFileByAddressAndType(string path, string contentType, string expected)
+    public async Task DownloadAllAsync_WithImageResponse_NamesTheFileByAddressAndType(string path, string contentType, string expected)
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapBytes(path, contentType, [1]);
@@ -217,7 +170,7 @@ public sealed class WebScraperServiceTests : IDisposable
     [InlineData("/data.png", "application/json")]
     [InlineData("/page.png", "application/xhtml+xml")]
     [InlineData("/file", "application/octet-stream")]
-    public async Task SaveImagesToDoc_WhenTheResponseIsNotAnImage_SavesNothing(string path, string contentType)
+    public async Task DownloadAllAsync_WhenTheResponseIsNotAnImage_SavesNothing(string path, string contentType)
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapBytes(path, contentType, "<html></html>"u8.ToArray());
@@ -229,7 +182,7 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImagesToDoc_WhenTheConnectionBreaks_LeavesNoPartialFile()
+    public async Task DownloadAllAsync_WhenTheConnectionBreaks_LeavesNoPartialFile()
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.Map("/broken.png", async context =>
@@ -238,6 +191,8 @@ public sealed class WebScraperServiceTests : IDisposable
             context.Response.ContentLength = 1000;
             await context.Response.Body.WriteAsync(new byte[10], context.RequestAborted);
             await context.Response.Body.FlushAsync(context.RequestAborted);
+            // Let the headers arrive first: a failure before them is retried, one in the body is not.
+            await Task.Delay(TimeSpan.FromMilliseconds(200), context.RequestAborted);
             context.Abort();
         });
 
@@ -250,23 +205,18 @@ public sealed class WebScraperServiceTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SaveImagesToDoc_WithTooLargeImage_LeavesNoFile(bool declaresLength)
+    public async Task DownloadAllAsync_WithTooLargeImage_LeavesNoFile(bool declaresLength)
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.Map("/huge.png", async context =>
         {
             context.Response.ContentType = "image/png";
             context.Response.ContentLength = declaresLength ? ImageSizeLimit + 1 : null;
-            var chunk = new byte[1024 * 1024];
-            for (var sent = 0; sent < ImageSizeLimit; sent += chunk.Length)
-            {
-                await context.Response.Body.WriteAsync(chunk, context.RequestAborted);
-            }
-
-            await context.Response.Body.WriteAsync(new byte[1], context.RequestAborted);
+            await context.Response.Body.WriteAsync(new byte[ImageSizeLimit + 1], context.RequestAborted);
         });
 
-        await SaveImagesAsync("""<img src="/huge.png">""", site.BaseUri);
+        await SaveImagesAsync(
+            """<img src="/huge.png">""", site.BaseUri, TestHost.FastLimits with { MaxImageBytes = ImageSizeLimit });
 
         Assert.Equal(["/huge.png"], site.RequestedPaths);
         Assert.Empty(SavedImages());
@@ -277,7 +227,7 @@ public sealed class WebScraperServiceTests : IDisposable
     [InlineData("/..%2F..%2Fescape.png", "escape.png")]
     [InlineData("/a%3Ab.png", "a_b.png")]
     [InlineData("/CON.png", "_CON.png")]
-    public async Task SaveImagesToDoc_WithDangerousName_SavesASafeNameInsideTheFolder(string address, string expected)
+    public async Task DownloadAllAsync_WithDangerousName_SavesASafeNameInsideTheFolder(string address, string expected)
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapAll(async context =>
@@ -293,11 +243,89 @@ public sealed class WebScraperServiceTests : IDisposable
         Assert.Equal([1], await File.ReadAllBytesAsync(Path.Combine(ImagesFolder, expected), Ct));
     }
 
-    private Task SaveImagesAsync(string html, Uri pageUri)
+    [Fact]
+    public async Task DownloadAllAsync_WithSomeFailures_ReturnsTheNumberOfSavedImages()
+    {
+        await using var site = await TestSite.StartAsync(Ct);
+        site.MapBytes("/a.png", "image/png", [1]);
+        site.MapBytes("/b.png", "image/png", [1]);
+
+        var saved = await SaveImagesAsync("""<img src="/a.png"><img src="/missing.png"><img src="/b.png">""", site.BaseUri);
+
+        Assert.Equal(2, saved);
+    }
+
+    [Fact]
+    public async Task DownloadAllAsync_WhenOneImageStalls_SkipsItAndSavesTheOthers()
+    {
+        await using var site = await TestSite.StartAsync(Ct);
+        site.MapBytes("/good.png", "image/png", [1]);
+        site.Map("/stalled.png", async context =>
+        {
+            context.Response.ContentType = "image/png";
+            await context.Response.Body.WriteAsync(new byte[10], context.RequestAborted);
+            await context.Response.Body.FlushAsync(context.RequestAborted);
+            await Task.Delay(Timeout.Infinite, context.RequestAborted);
+        });
+
+        await SaveImagesAsync(
+            """<img src="/stalled.png"><img src="/good.png">""",
+            site.BaseUri,
+            TestHost.FastLimits with { BodyTimeout = TimeSpan.FromMilliseconds(300) });
+
+        Assert.Equal(["good.png"], SavedImages());
+    }
+
+    [Fact]
+    public async Task DownloadAllAsync_WithTemporaryServerError_RetriesAndSavesTheImage()
+    {
+        await using var site = await TestSite.StartAsync(Ct);
+        site.Map("/busy.png", async context =>
+        {
+            if (site.RequestedPaths.Count < 2)
+            {
+                context.Response.StatusCode = 503;
+                return;
+            }
+
+            context.Response.ContentType = "image/png";
+            await context.Response.Body.WriteAsync(new byte[] { 1 }, context.RequestAborted);
+        });
+
+        await SaveImagesAsync("""<img src="/busy.png">""", site.BaseUri);
+
+        Assert.Equal(["busy.png"], SavedImages());
+    }
+
+    [Fact]
+    public async Task DownloadAllAsync_WhenCancelled_ThrowsAndLeavesNoPartialFile()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        await using var site = await TestSite.StartAsync(Ct);
+        site.Map("/slow.png", async context =>
+        {
+            context.Response.ContentType = "image/png";
+            await context.Response.Body.WriteAsync(new byte[10], context.RequestAborted);
+            await context.Response.Body.FlushAsync(context.RequestAborted);
+            cancellation.CancelAfter(TimeSpan.FromMilliseconds(200));
+            await Task.Delay(Timeout.Infinite, context.RequestAborted);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => SaveImagesAsync("""<img src="/slow.png">""", site.BaseUri, ct: cancellation.Token));
+
+        Assert.Empty(SavedImages());
+    }
+
+    private async Task<int> SaveImagesAsync(
+        string html, Uri pageUri, ScraperLimits? limits = null, CancellationToken? ct = null)
     {
         var document = new HtmlDocument();
         document.LoadHtml(html);
-        return _service.SaveImagesToDoc(ImagesFolder, ImageExtractor.Extract(document, DocumentBase.Resolve(document, pageUri)));
+        var images = ImageExtractor.Extract(document, DocumentBase.Resolve(document, pageUri));
+
+        using var host = TestHost.Create(limits);
+        return await host.Services.GetRequiredService<ImageDownloader>().DownloadAllAsync(images, ImagesFolder, ct ?? Ct);
     }
 
     private string[] SavedImages() =>

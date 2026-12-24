@@ -1,57 +1,66 @@
 using ConsoleWebScraper.Logging;
 using ConsoleWebScraper.Services;
-using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleWebScraper.Presentation;
 
 internal sealed class Controller(
-    WebScraperService webScraperService,
+    PageFetcher pageFetcher,
+    ImageDownloader imageDownloader,
     FileLoggerProvider logFile,
     TimeProvider clock,
     ILogger<Controller> logger)
 {
-    private readonly HttpClient _client = new();
-
-    public async Task<string> ScrapeAsync()
+    public async Task<string> ScrapeAsync(CancellationToken ct)
     {
         var folder = CreateOutputFolder();
-        Console.WriteLine("Please enter a valid URL: ");
-        Console.WriteLine("\n");
-
-        var url = Console.ReadLine();
-        string html;
-        IReadOnlyList<Uri> links;
-        IReadOnlyList<Uri> images;
-
-        try
+        if (AskForUrl() is not { } url)
         {
-            using var response = await _client.GetAsync(url);
-            html = await response.Content.ReadAsStringAsync();
-
-            var document = new HtmlDocument();
-            document.LoadHtml(html);
-
-            // HttpClient always sets the request; after a redirect it holds the final address.
-            var pageUri = response.RequestMessage!.RequestUri!;
-            var baseUri = DocumentBase.Resolve(document, pageUri);
-            links = LinkExtractor.Extract(document, baseUri);
-            images = ImageExtractor.Extract(document, baseUri);
-        }
-        catch (InvalidOperationException)
-        {
-            Console.WriteLine("The URL you entered is not valid. Please try again.");
-            return await ScrapeAsync();
+            return "Cancelled";
         }
 
-        await webScraperService.SaveUrlsToDoc(Path.Combine(folder, "List.txt"), links);
-        await webScraperService.SaveContentToDoc(Path.Combine(folder, "Content.txt"), html);
-        await webScraperService.SaveImagesToDoc(Path.Combine(folder, "Images"), images);
+        var result = await pageFetcher.FetchAsync(url, ct);
+        if (result is PageResult.Failure failure)
+        {
+            logger.LogError("{Message}", failure.Message);
+            return "Failed";
+        }
 
-        await Task.Delay(1000);
+        var page = (PageResult.Success)result;
+        var baseUri = DocumentBase.Resolve(page.Document, page.FinalUri);
+        var links = LinkExtractor.Extract(page.Document, baseUri);
+        var images = ImageExtractor.Extract(page.Document, baseUri);
+
+        await ResultWriter.WriteAsync(folder, links, TextExtractor.Extract(page.Document), ct);
+        logger.LogInformation("Saved {Count} links and the page text", links.Count);
+        var saved = await imageDownloader.DownloadAllAsync(images, Path.Combine(folder, "Images"), ct);
+        logger.LogInformation("Saved {Saved} of {Total} images", saved, images.Count);
+
+        await Task.Delay(1000, ct);
         Console.Clear();
 
         return "Created";
+    }
+
+    /// <returns>Null when the input has ended.</returns>
+    private static Uri? AskForUrl()
+    {
+        while (true)
+        {
+            Console.WriteLine("Please enter a valid URL: ");
+            Console.WriteLine("\n");
+            if (Console.ReadLine() is not { } line)
+            {
+                return null;
+            }
+
+            if (PageAddress.Parse(line) is { } url)
+            {
+                return url;
+            }
+
+            Console.WriteLine("The URL you entered is not valid. Please try again.");
+        }
     }
 
     private string CreateOutputFolder()

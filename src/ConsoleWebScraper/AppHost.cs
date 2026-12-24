@@ -24,9 +24,9 @@ internal static class AppHost
         ConfigureLogging(builder);
 
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton<WebScraperService>();
-        builder.Services.AddSingleton<Controller>();
-        builder.Services.AddSingleton<Client>();
+        builder.Services.AddScraperHttpClients();
+        builder.Services.AddTransient<Controller>();
+        builder.Services.AddTransient<Client>();
         configure?.Invoke(builder.Services);
 
         return builder.Build();
@@ -35,6 +35,10 @@ internal static class AppHost
     private static void ConfigureLogging(HostApplicationBuilder builder)
     {
         builder.Logging.ClearProviders();
+
+        // One line per request and per retry step is noise here; HttpClientRegistration logs the retries.
+        builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+        builder.Logging.AddFilter("Polly", LogLevel.None);
 
         // stdout is for results only, so every level goes to stderr.
         builder.Logging.AddSimpleConsole(options =>

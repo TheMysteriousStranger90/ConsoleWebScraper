@@ -13,7 +13,7 @@ internal sealed class Client(Controller controller)
             switch (Console.ReadKey(true).KeyChar)
             {
                 case '1':
-                    Console.WriteLine(await controller.ScrapeAsync());
+                    Console.WriteLine(await controller.ScrapeAsync(CancellationToken.None));
                     break;
                 case '0':
                     return;
