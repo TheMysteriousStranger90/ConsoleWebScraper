@@ -323,7 +323,7 @@ public sealed class PageFetcherTests : IAsyncLifetime
     {
         _site.MapBytes("/list", HtmlType, SlowToParse());
 
-        var failure = Failure(await FetchAsync("/list", TestHost.FastLimits with { ParseTimeout = TimeSpan.FromMilliseconds(50) }));
+        var failure = Failure(await FetchAsync("/list", TestHost.FastLimits with { ParseTimeout = TimeSpan.FromMilliseconds(1) }));
 
         Assert.Equal(PageError.Rejected, failure.Error);
         Assert.Contains("parse", failure.Message);
@@ -335,8 +335,13 @@ public sealed class PageFetcherTests : IAsyncLifetime
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         _site.Map("/list", async context =>
         {
+            // Shortly after the page has arrived, and long before it is parsed.
+            context.Response.OnCompleted(() =>
+            {
+                cancellation.CancelAfter(TimeSpan.FromMilliseconds(20));
+                return Task.CompletedTask;
+            });
             await WriteAsync(context, HtmlType, SlowToParse());
-            cancellation.CancelAfter(TimeSpan.FromMilliseconds(300));
         });
         using var host = TestHost.Create();
         var fetcher = host.Services.GetRequiredService<PageFetcher>();
@@ -345,9 +350,9 @@ public sealed class PageFetcherTests : IAsyncLifetime
             () => fetcher.FetchAsync(new Uri(_site.BaseUri, "/list"), cancellation.Token));
     }
 
-    // Takes the parser a second or more, depending on the computer.
+    // Takes the parser half a second on a fast computer and several seconds on a slow one.
     private static byte[] SlowToParse() =>
-        Encoding.ASCII.GetBytes("<ul>" + string.Concat(Enumerable.Repeat("<li><a href=x>x</a>", 10_000)));
+        Encoding.ASCII.GetBytes("<ul>" + string.Concat(Enumerable.Repeat("<li><a href=x>x</a>", 15_000)));
 
     private Task<PageResult> FetchAsync(string path, ScraperLimits? limits = null) =>
         FetchAsync(new Uri(_site.BaseUri, path), limits);
