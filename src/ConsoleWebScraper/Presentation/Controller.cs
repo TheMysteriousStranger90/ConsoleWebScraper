@@ -31,6 +31,7 @@ public class Controller
 
         Url = Console.ReadLine();
         IReadOnlyList<Uri> links;
+        IReadOnlyList<Uri> images;
 
         try
         {
@@ -42,7 +43,9 @@ public class Controller
 
             // HttpClient always sets the request; after a redirect it holds the final address.
             var pageUri = response.RequestMessage!.RequestUri!;
-            links = LinkExtractor.Extract(document, DocumentBase.Resolve(document, pageUri));
+            var baseUri = DocumentBase.Resolve(document, pageUri);
+            links = LinkExtractor.Extract(document, baseUri);
+            images = ImageExtractor.Extract(document, baseUri);
         }
         catch (InvalidOperationException)
         {
@@ -52,7 +55,7 @@ public class Controller
 
         await _webScraperService.SaveUrlsToDoc(path1, links);
         await _webScraperService.SaveContentToDoc(path2, HtmlContent);
-        await _webScraperService.SaveImagesToDoc(path3, HtmlContent, Url);
+        await _webScraperService.SaveImagesToDoc(path3!, images);
 
         await Task.Delay(1000);
         Console.Clear();
