@@ -1,3 +1,8 @@
 <Solution>
-  <Project Path="src/ConsoleWebScraper/ConsoleWebScraper.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/ConsoleWebScraper/ConsoleWebScraper.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ConsoleWebScraper.Tests/ConsoleWebScraper.Tests.csproj" />
+  </Folder>
 </Solution>
