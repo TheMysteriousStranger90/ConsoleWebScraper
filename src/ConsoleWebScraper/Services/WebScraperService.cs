@@ -24,17 +24,12 @@ public class WebScraperService : IWebScraperService
         _httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 WebScraper/1.0");
     }
 
-    public async Task SaveUrlsToDoc(string? fileName, List<string> innerUrls)
+    public async Task SaveUrlsToDoc(string? fileName, IReadOnlyList<Uri> links)
     {
         try
         {
-            var validUrls = innerUrls
-                .Where(url => Uri.TryCreate(url, UriKind.Absolute, out _))
-                .Distinct()
-                .ToList();
-
-            await File.WriteAllLinesAsync(fileName, validUrls);
-            Logger.Log($"Saved {validUrls.Count} URLs to {fileName}", LogLevel.Success);
+            await File.WriteAllLinesAsync(fileName, links.Select(link => link.AbsoluteUri));
+            Logger.Log($"Saved {links.Count} URLs to {fileName}", LogLevel.Success);
         }
         catch (Exception ex)
         {

@@ -20,14 +20,14 @@ public sealed class WebScraperServiceTests : IDisposable
     public void Dispose() => _folder.Dispose();
 
     [Fact]
-    public async Task SaveUrlsToDoc_WithRepeatedAbsoluteUrls_WritesEachOnceInPageOrder()
+    public async Task SaveUrlsToDoc_WithLinks_WritesOneAddressPerLine()
     {
         var file = _folder.Combine("List.txt");
-        List<string> urls = ["https://example.com/b", "http://example.com/a", "https://example.com/b"];
+        List<Uri> links = [new("https://example.com/b"), new("http://example.com/a?x=1&y=2#z")];
 
-        await _service.SaveUrlsToDoc(file, urls);
+        await _service.SaveUrlsToDoc(file, links);
 
-        Assert.Equal(["https://example.com/b", "http://example.com/a"], await File.ReadAllLinesAsync(file, Ct));
+        Assert.Equal(["https://example.com/b", "http://example.com/a?x=1&y=2#z"], await File.ReadAllLinesAsync(file, Ct));
     }
 
     [Fact]

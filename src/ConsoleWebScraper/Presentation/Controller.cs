@@ -1,8 +1,7 @@
-using System.Net;
-using System.Text.RegularExpressions;
 using ConsoleWebScraper.Interfaces;
 using ConsoleWebScraper.Logging;
 using ConsoleWebScraper.Services;
+using HtmlAgilityPack;
 using Ninject;
 
 namespace ConsoleWebScraper.Presentation;
@@ -13,7 +12,6 @@ public class Controller
     private readonly HttpClient _client;
     private string HtmlContent { get; set; }
     private string Url { get; set; }
-    private List<string> _innerURLs { get; set; }
 
     private static string? path1;
     private static string? path2;
@@ -23,7 +21,6 @@ public class Controller
     {
         _webScraperService = kernel.Get<WebScraperService>();
         _client = new HttpClient();
-        _innerURLs = new List<string>();
     }
 
     public async Task<string> PleaseEnterAValidUrl()
@@ -33,21 +30,19 @@ public class Controller
         Console.WriteLine("\n");
 
         Url = Console.ReadLine();
+        IReadOnlyList<Uri> links;
 
         try
         {
             HttpResponseMessage response = await _client.GetAsync(Url);
             HtmlContent = await response.Content.ReadAsStringAsync();
-            Regex regExpression = new Regex("(?:href)=[\"|']?(.*?)[\"|'|>]+",
-                RegexOptions.Singleline | RegexOptions.CultureInvariant);
-            if (regExpression.IsMatch(HtmlContent))
-            {
-                foreach (Match match in regExpression.Matches(HtmlContent))
-                {
-                    string matchValue = match.Groups[1].Value;
-                    _innerURLs.Add(matchValue);
-                }
-            }
+
+            var document = new HtmlDocument();
+            document.LoadHtml(HtmlContent);
+
+            // HttpClient always sets the request; after a redirect it holds the final address.
+            var pageUri = response.RequestMessage!.RequestUri!;
+            links = LinkExtractor.Extract(document, DocumentBase.Resolve(document, pageUri));
         }
         catch (InvalidOperationException)
         {
@@ -55,7 +50,7 @@ public class Controller
             return await PleaseEnterAValidUrl();
         }
 
-        await _webScraperService.SaveUrlsToDoc(path1, _innerURLs);
+        await _webScraperService.SaveUrlsToDoc(path1, links);
         await _webScraperService.SaveContentToDoc(path2, HtmlContent);
         await _webScraperService.SaveImagesToDoc(path3, HtmlContent, Url);
 
