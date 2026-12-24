@@ -1,4 +1,4 @@
-﻿namespace ConsoleWebScraper.Interfaces;
+namespace ConsoleWebScraper.Interfaces;
 
 public interface IWebScraperService
 {

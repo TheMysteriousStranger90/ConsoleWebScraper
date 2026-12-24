@@ -1,4 +1,4 @@
-﻿namespace ConsoleWebScraper.Commands;
+namespace ConsoleWebScraper.Commands;
 
 public static class Printer
 {

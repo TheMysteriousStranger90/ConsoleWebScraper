@@ -1,4 +1,4 @@
-﻿namespace ConsoleWebScraper.Helpers;
+namespace ConsoleWebScraper.Helpers;
 
 public static class HtmlTags
 {
@@ -6,17 +6,17 @@ public static class HtmlTags
     {
         var doc = new HtmlAgilityPack.HtmlDocument();
         doc.LoadHtml(htmlContent);
-        
+
         var nodesToRemove = doc.DocumentNode.SelectNodes("//script|//style|//meta|//link|//comment()");
         nodesToRemove?.ToList().ForEach(node => node.Remove());
-        
+
         var textNodes = doc.DocumentNode
             .DescendantsAndSelf()
             .Where(n => !n.HasChildNodes && !string.IsNullOrWhiteSpace(n.InnerText))
             .Select(node => node.InnerText.Trim())
             .Where(text => text.Length > 1)
             .Select(NormalizeText);
-        
+
         foreach (var text in textNodes)
         {
             if (!string.IsNullOrWhiteSpace(text))

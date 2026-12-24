@@ -1,4 +1,4 @@
-﻿using ConsoleWebScraper.Interfaces;
+using ConsoleWebScraper.Interfaces;
 using ConsoleWebScraper.Services;
 using Ninject.Modules;
 

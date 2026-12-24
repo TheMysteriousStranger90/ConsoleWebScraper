@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.RegularExpressions;
 using ConsoleWebScraper.Interfaces;
 using ConsoleWebScraper.Logging;
@@ -58,10 +58,10 @@ public class Controller
         await _webScraperService.SaveUrlsToDoc(path1, _innerURLs);
         await _webScraperService.SaveContentToDoc(path2, HtmlContent);
         await _webScraperService.SaveImagesToDoc(path3, HtmlContent, Url);
-        
+
         await Task.Delay(1000);
         Console.Clear();
-    
+
         return "Created";
     }
 
@@ -85,7 +85,7 @@ public class Controller
         path3 = Path.Combine(timestampFolder, "Images");
 
         Directory.CreateDirectory(path3);
-        
+
         Logger.Initialize(timestampFolder);
         Logger.Log("Web scraper session started", LogLevel.Info);
     }

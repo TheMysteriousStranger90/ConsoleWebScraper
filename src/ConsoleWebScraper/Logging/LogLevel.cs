@@ -1,4 +1,4 @@
-﻿namespace ConsoleWebScraper.Logging;
+namespace ConsoleWebScraper.Logging;
 
 public enum LogLevel
 {

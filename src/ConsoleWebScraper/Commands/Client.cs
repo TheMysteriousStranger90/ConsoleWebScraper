@@ -1,4 +1,4 @@
-﻿using ConsoleWebScraper.Presentation;
+using ConsoleWebScraper.Presentation;
 
 namespace ConsoleWebScraper.Commands;
 

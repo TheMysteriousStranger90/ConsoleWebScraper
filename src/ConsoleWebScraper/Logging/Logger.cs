@@ -1,4 +1,4 @@
-﻿namespace ConsoleWebScraper.Logging;
+namespace ConsoleWebScraper.Logging;
 
 public static class Logger
 {
@@ -13,12 +13,12 @@ public static class Logger
     public static void Log(string message, LogLevel level = LogLevel.Info)
     {
         var logMessage = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [{level}] {message}{Environment.NewLine}";
-        
+
         lock (_lockObj)
         {
-            using (var fileStream = new FileStream(_logPath, 
-                       FileMode.Append, 
-                       FileAccess.Write, 
+            using (var fileStream = new FileStream(_logPath,
+                       FileMode.Append,
+                       FileAccess.Write,
                        FileShare.ReadWrite))
             using (var writer = new StreamWriter(fileStream))
             {
