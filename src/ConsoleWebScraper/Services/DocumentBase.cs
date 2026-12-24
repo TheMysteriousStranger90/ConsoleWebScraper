@@ -7,7 +7,8 @@ internal static class DocumentBase
 {
     public static Uri Resolve(HtmlDocument document, Uri pageUri)
     {
-        var href = document.DocumentNode.Descendants("base")
+        var href = HtmlTree.Descendants(document.DocumentNode)
+            .Where(node => node.Name == "base")
             .Select(node => node.GetAttributeValue("href", null))
             .FirstOrDefault(value => value is not null);
 

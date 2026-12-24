@@ -8,33 +8,30 @@ internal sealed class ImageDownloader(HttpClient http, ScraperLimits limits, ILo
     /// <param name="images">Addresses without repeats, in the order of the page.</param>
     /// <param name="folder">Created if it does not exist.</param>
     /// <param name="ct">Stops all downloads.</param>
-    /// <returns>How many images were saved.</returns>
-    public async Task<int> DownloadAllAsync(IReadOnlyList<Uri> images, string folder, CancellationToken ct)
+    /// <returns>One result per image, in the same order.</returns>
+    public async Task<IReadOnlyList<ImageResult>> DownloadAllAsync(IReadOnlyList<Uri> images, string folder, CancellationToken ct)
     {
         Directory.CreateDirectory(folder);
-        var saved = 0;
+        var files = ImageFileNames.Assign(images);
+        var results = new ImageResult[files.Count];
         await Parallel.ForEachAsync(
-            ImageFileNames.Assign(images),
+            Enumerable.Range(0, files.Count),
             new ParallelOptions { MaxDegreeOfParallelism = limits.MaxParallelImages, CancellationToken = ct },
-            async (image, token) =>
-            {
-                if (await TryDownloadAsync(image, folder, token))
-                {
-                    Interlocked.Increment(ref saved);
-                }
-            });
-        return saved;
+            async (index, token) => results[index] = await DownloadAsync(files[index], folder, token));
+        return results;
     }
 
-    private async Task<bool> TryDownloadAsync(ImageFile image, string folder, CancellationToken ct)
+    private async Task<ImageResult> DownloadAsync(ImageFile image, string folder, CancellationToken ct)
     {
         string? problem;
+        string? fileName = null;
         try
         {
             using var response = await http.GetAsync(image.Address, HttpCompletionOption.ResponseHeadersRead, ct);
             var mediaType = response.Content.Headers.ContentType?.MediaType;
+            fileName = image.Name + (image.Extension ?? ImageFileNames.ExtensionFor(mediaType));
             problem = FindProblem(response, mediaType, image)
-                ?? await SaveAsync(response.Content, image, mediaType, folder, ct);
+                ?? await SaveAsync(response.Content, Path.Combine(folder, fileName), ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -44,17 +41,16 @@ internal sealed class ImageDownloader(HttpClient http, ScraperLimits limits, ILo
         if (problem is not null)
         {
             logger.LogWarning("Skipped {Address}: {Problem}", image.Address.AbsoluteUri, problem);
+            return new ImageResult(image.Address, FileName: null, problem);
         }
 
-        return problem is null;
+        logger.LogInformation("Downloaded {FileName}", fileName);
+        return new ImageResult(image.Address, fileName, Problem: null);
     }
 
     /// <returns>Null when the image was saved, otherwise the problem.</returns>
-    private async Task<string?> SaveAsync(
-        HttpContent content, ImageFile image, string? mediaType, string folder, CancellationToken ct)
+    private async Task<string?> SaveAsync(HttpContent content, string filePath, CancellationToken ct)
     {
-        var fileName = image.Name + (image.Extension ?? ImageFileNames.ExtensionFor(mediaType));
-        var filePath = Path.Combine(folder, fileName);
         var partialPath = filePath + ".part";
 
         using var bodyTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -71,7 +67,6 @@ internal sealed class ImageDownloader(HttpClient http, ScraperLimits limits, ILo
             }
 
             File.Move(partialPath, filePath, overwrite: true);
-            logger.LogInformation("Downloaded {FileName}", fileName);
             return null;
         }
         finally

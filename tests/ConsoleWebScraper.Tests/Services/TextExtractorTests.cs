@@ -142,6 +142,19 @@ public sealed class TextExtractorTests
             blocks);
     }
 
+    [Theory]
+    [InlineData("<title> Shop &amp;\n Co </title><h1>x</h1>", "Shop & Co")]
+    [InlineData("<html><head><title>One</title><title>Two</title></head></html>", "One")]
+    [InlineData("<svg><title>icon</title></svg><p>x</p>", null)]
+    [InlineData("<title></title>", null)]
+    [InlineData("", null)]
+    public void ExtractTitle_WithPage_ReturnsTheTitleOfThePage(string html, string? expected)
+    {
+        var title = TextExtractor.ExtractTitle(Parse(html));
+
+        Assert.Equal(expected, title);
+    }
+
     [Fact]
     public void Extract_WithNestingAtTheLimit_Works()
     {

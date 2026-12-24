@@ -35,7 +35,7 @@ internal sealed class ScrapeHandler(
             logger.LogInformation("Scraping {Url}", pageUrl.AbsoluteUri);
             return await pageFetcher.FetchAsync(pageUrl, ct) switch
             {
-                PageResult.Success page => await SaveAsync(page, options, output, ct),
+                PageResult.Success page => await SaveAsync(pageUrl, page, options, output, ct),
                 PageResult.Failure failure => Report(failure),
                 var other => throw new InvalidOperationException($"Unknown result {other.GetType()}")
             };
@@ -54,15 +54,16 @@ internal sealed class ScrapeHandler(
     }
 
     private async Task<int> SaveAsync(
-        PageResult.Success page, ScrapeOptions options, TextWriter output, CancellationToken ct)
+        Uri pageUrl, PageResult.Success page, ScrapeOptions options, TextWriter output, CancellationToken ct)
     {
         var baseUri = DocumentBase.Resolve(page.Document, page.FinalUri);
         var folder = outputFolder.Create(options.Folder);
         logFile.Open(Path.Combine(folder, OutputFolder.LogFile));
 
+        IReadOnlyList<PageLink>? links = null;
         if (options.Parts.HasFlag(ContentParts.Links))
         {
-            var links = LinkExtractor.Extract(page.Document, baseUri);
+            links = LinkExtractor.Extract(page.Document, baseUri);
             await ResultWriter.WriteLinksAsync(folder, links, ct);
             logger.LogInformation("Saved {Count} links", links.Count);
         }
@@ -73,16 +74,33 @@ internal sealed class ScrapeHandler(
             logger.LogInformation("Saved the page text");
         }
 
+        IReadOnlyList<ImageResult>? images = null;
         if (options.Parts.HasFlag(ContentParts.Images))
         {
-            var images = ImageExtractor.Extract(page.Document, baseUri);
-            var saved = await imageDownloader.DownloadAllAsync(images, Path.Combine(folder, OutputFolder.ImagesFolder), ct);
-            logger.LogInformation("Saved {Saved} of {Total} images", saved, images.Count);
+            images = await imageDownloader.DownloadAllAsync(
+                ImageExtractor.Extract(page.Document, baseUri), Path.Combine(folder, OutputFolder.ImagesFolder), ct);
+            logger.LogInformation(
+                "Saved {Saved} of {Total} images", images.Count(image => image.FileName is not null), images.Count);
         }
+
+        // Written last: a folder with result.json holds a finished scrape.
+        await ResultWriter.WriteReportAsync(folder, CreateReport(pageUrl, page, links, images), ct);
 
         await output.WriteLineAsync(folder);
         return ExitCodes.Success;
     }
+
+    private static ScrapeReport CreateReport(
+        Uri pageUrl, PageResult.Success page, IReadOnlyList<PageLink>? links, IReadOnlyList<ImageResult>? images) =>
+        new(
+            pageUrl.AbsoluteUri,
+            page.FinalUri.AbsoluteUri,
+            TextExtractor.ExtractTitle(page.Document),
+            links?.Select(link => new ScrapeReport.Link(link.Address.AbsoluteUri, link.Text)).ToList(),
+            images?.Select(image => new ScrapeReport.Image(
+                image.Address.AbsoluteUri,
+                image.FileName is null ? null : $"{OutputFolder.ImagesFolder}/{image.FileName}",
+                image.Problem)).ToList());
 
     private int Report(PageResult.Failure failure)
     {

@@ -57,7 +57,14 @@ if ($LASTEXITCODE -eq 0) {
 }
 ```
 
-Keep the first line if the path can contain letters outside the code page of your console, such as Cyrillic. Without it, Windows can replace them in the printed path.
+To work with links and images, read `result.json`. This lists the images that could not be saved:
+
+```powershell
+$result = Get-Content (Join-Path $folder 'result.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$result.images | Where-Object { -not $_.file } | Select-Object url, error
+```
+
+Keep the first line of the first example if the path can contain letters outside the code page of your console, such as Cyrillic. Without it, Windows can replace them in the printed path.
 
 | Exit code | Meaning |
 |---|---|
@@ -77,6 +84,7 @@ Keep the first line if the path can contain letters outside the code page of you
   List.txt      links of the page, one full address per line, without repeats
   Content.txt   visible text of the page, or Content.md with --format markdown
   Images/       images of the page
+  result.json   title, final address, links with their text, and which file each image was saved to
   scraper.log   what was saved, skipped or retried
 ```
 
@@ -84,6 +92,28 @@ Keep the first line if the path can contain letters outside the code page of you
 - Each paragraph, heading, list item and table row is one line of `Content.txt`. The cells of a row are separated by ` | `.
 - Images with the same name get a number: `logo.png`, `logo-2.png`.
 - If the page itself cannot be loaded, no folder is created.
+
+`result.json` looks like this:
+
+```json
+{
+  "url": "https://example.com/old",
+  "finalUrl": "https://example.com/shop",
+  "title": "Shop",
+  "links": [
+    { "url": "https://example.com/cart", "text": "Cart" }
+  ],
+  "images": [
+    { "url": "https://example.com/a/logo.png", "file": "Images/logo.png" },
+    { "url": "https://example.com/b/logo.png", "file": "Images/logo-2.png" },
+    { "url": "https://example.com/old.png", "file": null, "error": "status 404" }
+  ]
+}
+```
+
+- `title` is `null` when the page has none. The text of a link is empty when the link is only a picture, and is cut after 500 characters.
+- `links` and `images` are missing when `--only` leaves them out.
+- The file is written last. If it is there, the scrape has finished.
 
 ## Limits
 

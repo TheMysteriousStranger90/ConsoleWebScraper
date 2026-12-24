@@ -93,10 +93,53 @@ public sealed class LinkExtractorTests
         Assert.Equal(["https://example.com/v2/intro.html"], links);
     }
 
-    private static string[] Extract(string html)
+    [Theory]
+    [InlineData("<a href=/a>Plain</a>", "Plain")]
+    [InlineData("<a href=/a> Tom &amp;\n <b>Jer</b>ry </a>", "Tom & Jerry")]
+    [InlineData("<a href=/a><h3>Title</h3><p>More</p></a>", "Title More")]
+    [InlineData("<a href=/a><img src=x.png alt=pic></a>", "")]
+    [InlineData("<a href=/a><style>.x{}</style><svg><title>icon</title></svg>Go</a>", "Go")]
+    [InlineData("<a href=/a><img src=x.png></a><a href=/a>Second</a><a href=/a>Third</a>", "Second")]
+    [InlineData("<map><area href=/a alt=\"North &amp; South\"></map>", "North & South")]
+    public void Extract_WithLink_ReadsItsText(string html, string expected)
+    {
+        var link = Assert.Single(ExtractLinks(html));
+
+        Assert.Equal(expected, link.Text);
+    }
+
+    [Fact]
+    public void Extract_WithVeryLongText_CutsItWithoutBreakingACharacter()
+    {
+        var link = Assert.Single(ExtractLinks($"<a href=/a>x{string.Concat(Enumerable.Repeat("😀", 1000))}</a>"));
+
+        Assert.InRange(link.Text.Length, 498, 500);
+        Assert.EndsWith("😀…", link.Text);
+    }
+
+    // Memory shows the amount of work better than time: it does not depend on how busy the computer is.
+    [Fact]
+    public void Extract_WithNestedLinksAroundManyNodes_ReadsOnlyTheStartForEachLink()
+    {
+        var document = new HtmlDocument();
+        document.LoadHtml(
+            string.Concat(Enumerable.Range(0, 100).Select(number => $"<div><a href=/{number}>"))
+            + string.Concat(Enumerable.Repeat("word<br>", 20_000)));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var links = LinkExtractor.Extract(document, _page);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(100, links.Count);
+        Assert.InRange(allocated, 0, 40_000_000);
+    }
+
+    private static string[] Extract(string html) => [.. ExtractLinks(html).Select(link => link.Address.AbsoluteUri)];
+
+    private static IReadOnlyList<PageLink> ExtractLinks(string html)
     {
         var document = new HtmlDocument();
         document.LoadHtml(html);
-        return [.. LinkExtractor.Extract(document, DocumentBase.Resolve(document, _page)).Select(link => link.AbsoluteUri)];
+        return LinkExtractor.Extract(document, DocumentBase.Resolve(document, _page));
     }
 }

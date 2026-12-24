@@ -15,7 +15,7 @@ public sealed class ResultWriterTests : IDisposable
     public async Task Write_WithLinksAndText_WritesOneEntryPerLine()
     {
         await ResultWriter.WriteLinksAsync(
-            _folder.FullPath, [new("https://example.com/b"), new("http://example.com/a?x=1&y=2#z")], Ct);
+            _folder.FullPath, [new(new("https://example.com/b"), "B"), new(new("http://example.com/a?x=1&y=2#z"), "")], Ct);
         await ResultWriter.WriteTextAsync(
             _folder.FullPath,
             [new(BlockKind.Heading, "Title", Level: 1), new(BlockKind.Paragraph, "Привіт\nдруже")],

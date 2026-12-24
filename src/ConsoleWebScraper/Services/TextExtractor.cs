@@ -9,6 +9,10 @@ internal static class TextExtractor
 {
     private const int MaxListNumber = 999_999_999;
 
+    // Links can be nested in each other, so reading each of them completely could take quadratic time.
+    private const int MaxLineLength = 500;
+    private const int MaxLineNodes = 1000;
+
     private static readonly FrozenSet<string> _invisibleElements = FrozenSet.Create("script", "style", "template", "desc");
 
     // Everything else, such as <b>, <a> or <span>, continues the current line.
@@ -19,30 +23,66 @@ internal static class TextExtractor
         "option", "p", "pre", "search", "section", "select", "summary", "table", "tbody", "textarea", "tfoot", "thead",
         "title", "tr", "ul");
 
-    public static IReadOnlyList<TextBlock> Extract(HtmlDocument document)
+    public static IReadOnlyList<TextBlock> Extract(HtmlDocument document) =>
+        Extract(document.DocumentNode, maxNodes: int.MaxValue, maxNodeLength: int.MaxValue);
+
+    /// <summary>The title of the page, or null.</summary>
+    public static string? ExtractTitle(HtmlDocument document) =>
+        HtmlTree.Descendants(document.DocumentNode).FirstOrDefault(node => node.Name == "title" && IsVisible(node)) is { } title
+        && ExtractLine(title) is { Length: > 0 } text
+            ? text
+            : null;
+
+    /// <summary>The text of one element on one line, cut when it is very long.</summary>
+    public static string ExtractLine(HtmlNode node)
+    {
+        // Whitespace is collapsed later, so read more characters than the result may have.
+        var blocks = Extract(node, MaxLineNodes, maxNodeLength: MaxLineLength * 10);
+        var line = string.Join(' ', blocks.Select(block => block.Text)).Replace('\n', ' ');
+        if (line.Length <= MaxLineLength)
+        {
+            return line;
+        }
+
+        // Do not cut a character such as an emoji in half.
+        var end = char.IsHighSurrogate(line[MaxLineLength - 2]) ? MaxLineLength - 2 : MaxLineLength - 1;
+        return $"{line[..end]}…";
+    }
+
+    private static IReadOnlyList<TextBlock> Extract(HtmlNode root, int maxNodes, int maxNodeLength)
     {
         var builder = new TextBlockBuilder();
+        var visited = 0;
 
         // Uses its own stack instead of recursion: the nesting depth is controlled by the page.
-        var pending = new Stack<(HtmlNode Node, bool IsEnd)>([(document.DocumentNode, false)]);
-        while (pending.TryPop(out var step))
+        var pending = new Stack<(HtmlNode Node, bool IsEnd)>([(root, false)]);
+        while (visited++ < maxNodes && pending.TryPop(out var step))
         {
             var (node, isEnd) = step;
             if (isEnd)
             {
                 End(node, builder);
+                continue;
             }
-            else if (node is HtmlTextNode textNode)
+
+            // Push one sibling at a time: with a limit, most of a long list is never visited.
+            if (node != root && node.NextSibling is { } next)
             {
-                builder.Append(textNode.InnerText);
+                pending.Push((next, false));
+            }
+
+            if (node is HtmlTextNode textNode)
+            {
+                var text = textNode.InnerText;
+                builder.Append(text.Length > maxNodeLength ? text[..maxNodeLength] : text);
             }
             else if (IsVisible(node))
             {
                 Start(node, builder);
                 pending.Push((node, true));
-                for (var index = node.ChildNodes.Count - 1; index >= 0; index--)
+                if (node.FirstChild is { } child)
                 {
-                    pending.Push((node.ChildNodes[index], false));
+                    pending.Push((child, false));
                 }
             }
         }

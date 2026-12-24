@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json.Nodes;
 using ConsoleWebScraper.Services;
 using ConsoleWebScraper.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,7 +49,7 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         var exitCode = await RunAsync("scrape", PageUrl, "--output", Target);
 
         Assert.Equal(0, exitCode);
-        Assert.Equal(["Content.txt", "Images", "List.txt", "scraper.log"], Entries(Target));
+        Assert.Equal(["Content.txt", "Images", "List.txt", "result.json", "scraper.log"], Entries(Target));
         Assert.Equal([new Uri(_site.BaseUri, "/cart").AbsoluteUri], await File.ReadAllLinesAsync(Path.Combine(Target, "List.txt"), Ct));
         Assert.Equal(["Shop", "Cart"], await File.ReadAllLinesAsync(Path.Combine(Target, "Content.txt"), Ct));
         Assert.Equal(["logo.png"], Entries(Path.Combine(Target, "Images")));
@@ -84,7 +85,7 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         await RunAsync("scrape", PageUrl);
 
         Assert.Equal(["20260304050607", "20260304050607-2"], Entries(DefaultRoot));
-        Assert.Equal(["Content.txt", "Images", "List.txt", "scraper.log"], Entries(Path.Combine(DefaultRoot, "20260304050607-2")));
+        Assert.Equal(["Content.txt", "Images", "List.txt", "result.json", "scraper.log"], Entries(Path.Combine(DefaultRoot, "20260304050607-2")));
     }
 
     [Fact]
@@ -95,7 +96,7 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         var exitCode = await RunAsync("scrape", PageUrl, "-o", Target, "--format", "markdown");
 
         Assert.Equal(0, exitCode);
-        Assert.Equal(["Content.md", "Images", "List.txt", "scraper.log"], Entries(Target));
+        Assert.Equal(["Content.md", "Images", "List.txt", "result.json", "scraper.log"], Entries(Target));
         Assert.Equal("# Shop\n\n- Cart\n", await File.ReadAllTextAsync(Path.Combine(Target, "Content.md"), Ct));
     }
 
@@ -111,7 +112,56 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         var exitCode = await RunAsync("scrape", PageUrl, "-o", Target, "--only", only);
 
         Assert.Equal(0, exitCode);
-        Assert.Equal([.. expected, "scraper.log"], Entries(Target));
+        Assert.Equal([.. expected, "result.json", "scraper.log"], Entries(Target));
+    }
+
+    [Fact]
+    public async Task Scrape_WhenSaved_DescribesTheResultInJson()
+    {
+        _site.Map("/old", context =>
+        {
+            context.Response.Redirect("/page");
+            return Task.CompletedTask;
+        });
+        _site.MapBytes("/page", "text/html", """
+            <title>Shop &amp; Co</title>
+            <a href="/cart"><img src="/b/logo.png"></a><a href="/cart">Кошик <b>(2)</b></a><a href="/help">Help</a>
+            <img src="/logo.png"><img src="/missing.png">
+            """u8.ToArray());
+        _site.MapBytes("/b/logo.png", "image/png", [4]);
+        var site = _site.BaseUri.AbsoluteUri;
+
+        await RunAsync("scrape", $"{site}old", "-o", Target);
+
+        var expected = $$"""
+            {
+              "url": "{{site}}old",
+              "finalUrl": "{{site}}page",
+              "title": "Shop & Co",
+              "links": [
+                { "url": "{{site}}cart", "text": "Кошик (2)" },
+                { "url": "{{site}}help", "text": "Help" }
+              ],
+              "images": [
+                { "url": "{{site}}b/logo.png", "file": "Images/logo.png" },
+                { "url": "{{site}}logo.png", "file": "Images/logo-2.png" },
+                { "url": "{{site}}missing.png", "file": null, "error": "status 404" }
+              ]
+            }
+            """;
+        var json = await File.ReadAllTextAsync(Path.Combine(Target, "result.json"), Ct);
+        Assert.Equal(JsonNode.Parse(expected)!.ToJsonString(), JsonNode.Parse(json)!.ToJsonString());
+        Assert.Contains("Кошик", json);
+        Assert.Contains("Shop & Co", json);
+    }
+
+    [Fact]
+    public async Task Scrape_WithOnlyText_LeavesLinksAndImagesOutOfTheJson()
+    {
+        await RunAsync("scrape", PageUrl, "-o", Target, "--only", "text");
+
+        var json = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(Target, "result.json"), Ct))!.AsObject();
+        Assert.Equal(["url", "finalUrl", "title"], json.Select(property => property.Key));
     }
 
     [Fact]
@@ -229,6 +279,9 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
     [Fact]
     public async Task Scrape_WhenCancelledDuringImages_ReturnsCancelledWithoutPartialFiles()
     {
+        // A result of an earlier scrape must not look like the result of this one.
+        Directory.CreateDirectory(Target);
+        await File.WriteAllTextAsync(Path.Combine(Target, "result.json"), "{}", Ct);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         _site.Map("/logo.png", async context =>
         {
@@ -239,11 +292,12 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
             await Task.Delay(Timeout.Infinite, context.RequestAborted);
         });
 
-        var exitCode = await RunUntilCancelledAsync(["scrape", PageUrl, "-o", Target], cancellation.Token);
+        var exitCode = await RunUntilCancelledAsync(["scrape", PageUrl, "-o", Target, "--force"], cancellation.Token);
 
         Assert.Equal(130, exitCode);
         Assert.Empty(_output.ToString());
         Assert.Empty(Entries(Path.Combine(Target, "Images")));
+        Assert.DoesNotContain("result.json", Entries(Target));
     }
 
     [Theory]

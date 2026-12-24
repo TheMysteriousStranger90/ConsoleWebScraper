@@ -4,6 +4,7 @@ namespace ConsoleWebScraper.Services;
 internal sealed class OutputFolder(OutputSettings settings, TimeProvider clock)
 {
     public const string LogFile = "scraper.log";
+    public const string ReportFile = "result.json";
     public const string ImagesFolder = "Images";
 
     public static bool IsInUse(string path) => Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
@@ -15,6 +16,9 @@ internal sealed class OutputFolder(OutputSettings settings, TimeProvider clock)
         var folder = requested is null ? CreateTimestamped() : Path.GetFullPath(requested);
         Directory.CreateDirectory(folder);
         File.Create(Path.Combine(folder, LogFile)).Dispose();
+
+        // The report is written last and means "finished", so an old one must not stay.
+        File.Delete(Path.Combine(folder, ReportFile));
         return folder;
     }
 

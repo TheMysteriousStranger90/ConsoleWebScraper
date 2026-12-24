@@ -7,7 +7,8 @@ internal static class ImageExtractor
 {
     public static IReadOnlyList<Uri> Extract(HtmlDocument document, Uri baseUri) =>
     [
-        .. document.DocumentNode.Descendants("img")
+        .. HtmlTree.Descendants(document.DocumentNode)
+            .Where(node => node.Name == "img")
             .Select(node => FindAddress(node, baseUri))
             .OfType<Uri>()
             // The fragment is not sent to the server, so it does not make another image.

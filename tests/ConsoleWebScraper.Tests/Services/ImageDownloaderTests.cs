@@ -244,15 +244,21 @@ public sealed class ImageDownloaderTests : IDisposable
     }
 
     [Fact]
-    public async Task DownloadAllAsync_WithSomeFailures_ReturnsTheNumberOfSavedImages()
+    public async Task DownloadAllAsync_WithSomeFailures_ReturnsAResultForEveryImageInOrder()
     {
         await using var site = await TestSite.StartAsync(Ct);
         site.MapBytes("/a.png", "image/png", [1]);
         site.MapBytes("/b.png", "image/png", [1]);
 
-        var saved = await SaveImagesAsync("""<img src="/a.png"><img src="/missing.png"><img src="/b.png">""", site.BaseUri);
+        var results = await SaveImagesAsync("""<img src="/a.png"><img src="/missing.png"><img src="/b.png">""", site.BaseUri);
 
-        Assert.Equal(2, saved);
+        Assert.Equal(
+            [
+                new(new(site.BaseUri, "/a.png"), "a.png", Problem: null),
+                new(new(site.BaseUri, "/missing.png"), FileName: null, "status 404"),
+                new(new(site.BaseUri, "/b.png"), "b.png", Problem: null)
+            ],
+            results);
     }
 
     [Fact]
@@ -317,7 +323,7 @@ public sealed class ImageDownloaderTests : IDisposable
         Assert.Empty(SavedImages());
     }
 
-    private async Task<int> SaveImagesAsync(
+    private async Task<IReadOnlyList<ImageResult>> SaveImagesAsync(
         string html, Uri pageUri, ScraperLimits? limits = null, CancellationToken? ct = null)
     {
         var document = new HtmlDocument();
