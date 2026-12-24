@@ -9,11 +9,11 @@ internal sealed class OutputFolder(OutputSettings settings, TimeProvider clock)
     public static bool IsInUse(string path) => Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
 
     /// <param name="requested">The folder to use, or null for a new one named by the current time.</param>
-    /// <returns>The full path of the folder. It has an empty log file and a folder for images.</returns>
+    /// <returns>The full path of the folder. It has an empty log file.</returns>
     public string Create(string? requested)
     {
         var folder = requested is null ? CreateTimestamped() : Path.GetFullPath(requested);
-        Directory.CreateDirectory(Path.Combine(folder, ImagesFolder));
+        Directory.CreateDirectory(folder);
         File.Create(Path.Combine(folder, LogFile)).Dispose();
         return folder;
     }

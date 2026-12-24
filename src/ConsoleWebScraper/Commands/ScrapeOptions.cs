@@ -6,4 +6,5 @@ namespace ConsoleWebScraper.Commands;
 /// <param name="Folder">Null for a new folder in the default place.</param>
 /// <param name="Force">Allows a folder that is not empty.</param>
 /// <param name="Format">How to write the text of the page.</param>
-internal sealed record ScrapeOptions(string Url, string? Folder, bool Force, ContentFormat Format);
+/// <param name="Parts">What to save.</param>
+internal sealed record ScrapeOptions(string Url, string? Folder, bool Force, ContentFormat Format, ContentParts Parts);

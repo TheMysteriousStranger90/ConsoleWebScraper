@@ -57,16 +57,28 @@ internal sealed class ScrapeHandler(
         PageResult.Success page, ScrapeOptions options, TextWriter output, CancellationToken ct)
     {
         var baseUri = DocumentBase.Resolve(page.Document, page.FinalUri);
-        var links = LinkExtractor.Extract(page.Document, baseUri);
-        var images = ImageExtractor.Extract(page.Document, baseUri);
-        var text = TextExtractor.Extract(page.Document);
-
         var folder = outputFolder.Create(options.Folder);
         logFile.Open(Path.Combine(folder, OutputFolder.LogFile));
-        await ResultWriter.WriteAsync(folder, links, text, options.Format, ct);
-        logger.LogInformation("Saved {Count} links and the page text", links.Count);
-        var saved = await imageDownloader.DownloadAllAsync(images, Path.Combine(folder, OutputFolder.ImagesFolder), ct);
-        logger.LogInformation("Saved {Saved} of {Total} images", saved, images.Count);
+
+        if (options.Parts.HasFlag(ContentParts.Links))
+        {
+            var links = LinkExtractor.Extract(page.Document, baseUri);
+            await ResultWriter.WriteLinksAsync(folder, links, ct);
+            logger.LogInformation("Saved {Count} links", links.Count);
+        }
+
+        if (options.Parts.HasFlag(ContentParts.Text))
+        {
+            await ResultWriter.WriteTextAsync(folder, TextExtractor.Extract(page.Document), options.Format, ct);
+            logger.LogInformation("Saved the page text");
+        }
+
+        if (options.Parts.HasFlag(ContentParts.Images))
+        {
+            var images = ImageExtractor.Extract(page.Document, baseUri);
+            var saved = await imageDownloader.DownloadAllAsync(images, Path.Combine(folder, OutputFolder.ImagesFolder), ct);
+            logger.LogInformation("Saved {Saved} of {Total} images", saved, images.Count);
+        }
 
         await output.WriteLineAsync(folder);
         return ExitCodes.Success;

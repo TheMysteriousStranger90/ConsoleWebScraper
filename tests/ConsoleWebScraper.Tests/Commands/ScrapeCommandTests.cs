@@ -99,6 +99,30 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         Assert.Equal("# Shop\n\n- Cart\n", await File.ReadAllTextAsync(Path.Combine(Target, "Content.md"), Ct));
     }
 
+    [Theory]
+    [InlineData("links", "List.txt")]
+    [InlineData("text", "Content.txt")]
+    [InlineData("images", "Images")]
+    [InlineData("links,text", "Content.txt", "List.txt")]
+    [InlineData("Text, LINKS,text", "Content.txt", "List.txt")]
+    [InlineData("links,text,images", "Content.txt", "Images", "List.txt")]
+    public async Task Scrape_WithOnly_SavesOnlyTheChosenParts(string only, params string[] expected)
+    {
+        var exitCode = await RunAsync("scrape", PageUrl, "-o", Target, "--only", only);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal([.. expected, "scraper.log"], Entries(Target));
+    }
+
+    [Fact]
+    public async Task Scrape_WithoutImagesInOnly_RequestsNoImages()
+    {
+        await RunAsync("scrape", PageUrl, "-o", Target, "--only", "links,text");
+
+        Assert.Equal(["/page"], _site.RequestedPaths);
+        Assert.DoesNotContain("images", await File.ReadAllTextAsync(Path.Combine(Target, "scraper.log"), Ct));
+    }
+
     [Fact]
     public async Task Scrape_WithExistingEmptyFolder_UsesIt()
     {
@@ -230,6 +254,10 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
     [InlineData("scrape", "http://a.test/", "--output", " ")]
     [InlineData("scrape", "http://a.test/", "--unknown")]
     [InlineData("scrape", "http://a.test/", "--format", "pdf")]
+    [InlineData("scrape", "http://a.test/", "--only")]
+    [InlineData("scrape", "http://a.test/", "--only", "links,videos")]
+    [InlineData("scrape", "http://a.test/", "--only", " , ")]
+    [InlineData("scrape", "http://a.test/", "--only", "7")]
     [InlineData("download", "http://a.test/")]
     public async Task Run_WithWrongArguments_ReturnsFailureAndExplainsOnStandardError(params string[] args)
     {
@@ -247,7 +275,7 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         var exitCode = await RunAsync("scrape", "--help");
 
         Assert.Equal(0, exitCode);
-        Assert.All(["<url>", "--output", "--force", "--format", "Exit codes:", "130"], text => Assert.Contains(text, _output.ToString()));
+        Assert.All(["<url>", "--output", "--force", "--format", "--only", "Exit codes:", "130"], text => Assert.Contains(text, _output.ToString()));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using ConsoleWebScraper.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -50,14 +51,22 @@ internal static class ScrapeCommand
         };
         format.AcceptOnlyFromAmong(TextFormat, MarkdownFormat);
 
-        Command command = new("scrape", Help) { url, output, force, format };
+        Option<ContentParts> only = new("--only")
+        {
+            Description = "What to save, separated by commas: links, text, images [default: all]",
+            HelpName = "parts",
+            CustomParser = ParseParts
+        };
+
+        Command command = new("scrape", Help) { url, output, force, only, format };
         command.SetAction(async (result, ct) =>
         {
             var options = new ScrapeOptions(
                 result.GetRequiredValue(url),
                 result.GetValue(output),
                 result.GetValue(force),
-                result.GetValue(format) == MarkdownFormat ? ContentFormat.Markdown : ContentFormat.Text);
+                result.GetValue(format) == MarkdownFormat ? ContentFormat.Markdown : ContentFormat.Text,
+                result.GetResult(only) is null ? ContentParts.All : result.GetValue(only));
 
             using var folderPath = new StringWriter();
             int exitCode;
@@ -72,5 +81,35 @@ internal static class ScrapeCommand
             return exitCode;
         });
         return command;
+    }
+
+    private static ContentParts ParseParts(ArgumentResult result)
+    {
+        var parts = ContentParts.None;
+        foreach (var name in result.Tokens[0].Value.Split(
+            ',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var part = name.ToLowerInvariant() switch
+            {
+                "links" => ContentParts.Links,
+                "text" => ContentParts.Text,
+                "images" => ContentParts.Images,
+                _ => ContentParts.None
+            };
+            if (part == ContentParts.None)
+            {
+                result.AddError($"--only does not know '{name}'. Use links, text or images, separated by commas.");
+                return ContentParts.None;
+            }
+
+            parts |= part;
+        }
+
+        if (parts == ContentParts.None)
+        {
+            result.AddError("--only needs at least one of links, text, images.");
+        }
+
+        return parts;
     }
 }

@@ -5,9 +5,13 @@ namespace ConsoleWebScraper.Services;
 /// <summary>Downloads images into a folder. One failed image never stops the others.</summary>
 internal sealed class ImageDownloader(HttpClient http, ScraperLimits limits, ILogger<ImageDownloader> logger)
 {
+    /// <param name="images">Addresses without repeats, in the order of the page.</param>
+    /// <param name="folder">Created if it does not exist.</param>
+    /// <param name="ct">Stops all downloads.</param>
     /// <returns>How many images were saved.</returns>
     public async Task<int> DownloadAllAsync(IReadOnlyList<Uri> images, string folder, CancellationToken ct)
     {
+        Directory.CreateDirectory(folder);
         var saved = 0;
         await Parallel.ForEachAsync(
             ImageFileNames.Assign(images),

@@ -17,7 +17,7 @@ The `scrape` command needs version 1.4.0 or later. Older versions have only the 
 ### Command
 
 ```
-ConsoleWebScraper scrape <url> [--output <dir>] [--force] [--format text|markdown]
+ConsoleWebScraper scrape <url> [--output <dir>] [--force] [--only <parts>] [--format text|markdown]
 ```
 
 | Argument | Meaning |
@@ -25,6 +25,7 @@ ConsoleWebScraper scrape <url> [--output <dir>] [--force] [--format text|markdow
 | `<url>` | Address of the page. It must start with `http://` or `https://`. |
 | `-o`, `--output <dir>` | Folder for the result. Without it, each run creates `WebScrapperProject\<yyyyMMddHHmmss>` on your desktop. |
 | `--force` | Use the folder even if it is not empty. Files with the same names are overwritten, all others stay. |
+| `--only <parts>` | What to save, separated by commas: `links`, `text`, `images`. By default, everything. Without `images` the program requests only the page itself, which is much faster on pages with many images. |
 | `--format text\|markdown` | How to save the text of the page: `Content.txt` with one paragraph per line (default), or `Content.md` with headings, lists and code blocks. |
 
 Examples:
@@ -34,6 +35,7 @@ Examples:
 .\ConsoleWebScraper.exe scrape https://example.com --output C:\data\example
 .\ConsoleWebScraper.exe scrape https://example.com --output C:\data\example --force
 .\ConsoleWebScraper.exe scrape https://example.com --output C:\data\markdown --format markdown
+.\ConsoleWebScraper.exe scrape https://example.com --output C:\data\links --only links,text
 ```
 
 Press Ctrl+C to stop. Files that are already complete stay in the folder.
