@@ -1,0 +1,71 @@
+name: Release
+
+# Pushing a tag such as v1.4.0 tests the code, builds the Windows program and publishes a GitHub release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish win-x64
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # creates the release
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Check that the tag matches the version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = dotnet msbuild src/ConsoleWebScraper -getProperty:Version
+          if ($env:TAG -cne "v$version") {
+            Write-Error "Tag $env:TAG does not match version $version in Directory.Build.props."
+            exit 1
+          }
+
+      - name: Publish
+        run: dotnet publish src/ConsoleWebScraper --configuration Release --runtime win-x64 --output publish
+
+      - name: Check that the program starts
+        run: |
+          ./publish/ConsoleWebScraper.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare the files
+        run: |
+          New-Item -ItemType Directory release | Out-Null
+          Copy-Item publish/ConsoleWebScraper.exe, LICENSE release
+          $hash = (Get-FileHash release/ConsoleWebScraper.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          # The format that "sha256sum --check" reads: two spaces, and no carriage return at the end.
+          Set-Content release/ConsoleWebScraper.exe.sha256 "$hash  ConsoleWebScraper.exe`n" -NoNewline
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $files = (Get-ChildItem release -File).FullName
+          $options = $env:TAG.Contains('-') ? @('--prerelease') : @()
+          gh release create $env:TAG $files --repo $env:GITHUB_REPOSITORY --title $env:TAG --generate-notes --verify-tag @options
