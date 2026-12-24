@@ -18,11 +18,11 @@ public sealed class TextExtractorTests
     }
 
     [Fact]
-    public void Extract_WithBlankCellBetweenText_KeepsTheText()
+    public void Extract_WithTableRow_JoinsTheCellsThatHaveText()
     {
         var text = Extract("<table><tr><td>Name</td><td>&nbsp;</td><td>Price</td></tr></table>");
 
-        Assert.Equal(["Name", "Price"], text);
+        Assert.Equal(["Name | Price"], text);
     }
 
     [Theory]
@@ -75,11 +75,79 @@ public sealed class TextExtractorTests
     }
 
     [Fact]
-    public void Extract_WithNestedMarkup_KeepsDocumentOrder()
+    public void Extract_WithInlineMarkup_KeepsTheSentenceTogether()
     {
-        var text = Extract("<title>T</title><div>a<b>b<i>c</i></b>d</div><p>e</p>");
+        var text = Extract("<title>T</title><div>Hello, <b>wor<i>ld</i></b>! See <a href=x>this</a>.</div><p>End</p>");
 
-        Assert.Equal(["T", "a", "b", "c", "d", "e"], text);
+        Assert.Equal(["T", "Hello, world! See this.", "End"], text);
+    }
+
+    [Theory]
+    [InlineData("<p>one</p><p>two</p>")]
+    [InlineData("<p>one<p>two")]
+    [InlineData("one<div>two</div>")]
+    [InlineData("<div>one<section>two</section></div>")]
+    [InlineData("<ul><li>one</li><li>two</li></ul>")]
+    [InlineData("<h2>one</h2>two")]
+    [InlineData("<table><tr><td>one</td></tr><tr><td>two</td></tr></table>")]
+    [InlineData("<dl><dt>one</dt><dd>two</dd></dl>")]
+    [InlineData("<p>one<br>two</p>")]
+    [InlineData("<p>one<br/><br/>  two</p>")]
+    [InlineData("<button>one</button><button>two</button>")]
+    [InlineData("<select><option>one<option>two</select>")]
+    [InlineData("<td><p>one</p><p>two</p></td>")]
+    public void Extract_WithSeparateBlocks_PutsThemOnSeparateLines(string html)
+    {
+        var text = Extract(html);
+
+        Assert.Equal(["one", "two"], text.SelectMany(block => block.Split('\n')));
+    }
+
+    // Menus are often written without spaces between the links: styles add them.
+    [Fact]
+    public void Extract_WithAdjacentLinks_KeepsTheWordsApart()
+    {
+        var text = Extract("<nav><a href=a>Home</a><a href=b>About us</a></nav>");
+
+        Assert.Equal(["Home About us"], text);
+    }
+
+    [Fact]
+    public void Extract_WithPreformattedText_KeepsSpacesAndLineBreaks()
+    {
+        var text = Extract("<pre>\n<code>if (a &lt; b)\n    <b>return</b>;\n</code></pre>");
+
+        Assert.Equal(["if (a < b)\n    return;"], text);
+    }
+
+    [Fact]
+    public void Extract_WithHeadingsAndLists_DescribesTheStructure()
+    {
+        var blocks = TextExtractor.Extract(Parse("""
+            <h2>Plan</h2>
+            <ul><li>first<ol start="3"><li>inner</li><li><p>next</p><p>more</p></li></ol></li><li>second</li></ul>
+            <p>after</p>
+            """));
+
+        Assert.Equal(
+            [
+                new(BlockKind.Heading, "Plan", Level: 2),
+                new(BlockKind.Paragraph, "first", Marker: "- "),
+                new(BlockKind.Paragraph, "inner", Marker: "3. ", Indent: 2),
+                new(BlockKind.Paragraph, "next", Marker: "4. ", Indent: 2),
+                new(BlockKind.Paragraph, "more", Indent: 5),
+                new(BlockKind.Paragraph, "second", Marker: "- "),
+                new(BlockKind.Paragraph, "after")
+            ],
+            blocks);
+    }
+
+    [Fact]
+    public void Extract_WithNestingAtTheLimit_Works()
+    {
+        var text = Extract(string.Concat(Enumerable.Repeat("<div>", 990)) + "deep");
+
+        Assert.Equal(["deep"], text);
     }
 
     [Fact]
@@ -93,7 +161,7 @@ public sealed class TextExtractorTests
         Assert.Equal(before, document.DocumentNode.OuterHtml);
     }
 
-    private static IReadOnlyList<string> Extract(string html) => TextExtractor.Extract(Parse(html));
+    private static string[] Extract(string html) => [.. TextExtractor.Extract(Parse(html)).Select(block => block.Text)];
 
     private static HtmlDocument Parse(string html)
     {

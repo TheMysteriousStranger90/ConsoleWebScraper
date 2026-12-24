@@ -88,6 +88,18 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Scrape_WithMarkdownFormat_SavesContentMdInsteadOfContentTxt()
+    {
+        _site.MapBytes("/page", "text/html", "<h1>Shop</h1><ul><li>Cart</li></ul>"u8.ToArray());
+
+        var exitCode = await RunAsync("scrape", PageUrl, "-o", Target, "--format", "markdown");
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["Content.md", "Images", "List.txt", "scraper.log"], Entries(Target));
+        Assert.Equal("# Shop\n\n- Cart\n", await File.ReadAllTextAsync(Path.Combine(Target, "Content.md"), Ct));
+    }
+
+    [Fact]
     public async Task Scrape_WithExistingEmptyFolder_UsesIt()
     {
         Directory.CreateDirectory(Target);
@@ -217,6 +229,7 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
     [InlineData("scrape", "http://a.test/", "--output")]
     [InlineData("scrape", "http://a.test/", "--output", " ")]
     [InlineData("scrape", "http://a.test/", "--unknown")]
+    [InlineData("scrape", "http://a.test/", "--format", "pdf")]
     [InlineData("download", "http://a.test/")]
     public async Task Run_WithWrongArguments_ReturnsFailureAndExplainsOnStandardError(params string[] args)
     {
@@ -234,7 +247,7 @@ public sealed class ScrapeCommandTests : IAsyncLifetime
         var exitCode = await RunAsync("scrape", "--help");
 
         Assert.Equal(0, exitCode);
-        Assert.All(["<url>", "--output", "--force", "Exit codes:", "130"], text => Assert.Contains(text, _output.ToString()));
+        Assert.All(["<url>", "--output", "--force", "--format", "Exit codes:", "130"], text => Assert.Contains(text, _output.ToString()));
     }
 
     [Fact]

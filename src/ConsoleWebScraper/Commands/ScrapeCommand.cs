@@ -1,4 +1,5 @@
 using System.CommandLine;
+using ConsoleWebScraper.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ConsoleWebScraper.Commands;
@@ -18,6 +19,9 @@ internal static class ScrapeCommand
           6    not an HTML page, or the page is too large or too complex
           130  cancelled with Ctrl+C
         """;
+
+    private const string TextFormat = "text";
+    private const string MarkdownFormat = "markdown";
 
     public static Command Create(Action<IServiceCollection>? configureServices)
     {
@@ -39,19 +43,27 @@ internal static class ScrapeCommand
             Description = "Use the output folder even if it is not empty; files with the same names are overwritten"
         };
 
-        Command command = new("scrape", Help) { url, output, force };
+        Option<string> format = new("--format")
+        {
+            Description = "How to save the text: Content.txt with one paragraph per line, or Content.md with headings and lists",
+            DefaultValueFactory = _ => TextFormat
+        };
+        format.AcceptOnlyFromAmong(TextFormat, MarkdownFormat);
+
+        Command command = new("scrape", Help) { url, output, force, format };
         command.SetAction(async (result, ct) =>
         {
+            var options = new ScrapeOptions(
+                result.GetRequiredValue(url),
+                result.GetValue(output),
+                result.GetValue(force),
+                result.GetValue(format) == MarkdownFormat ? ContentFormat.Markdown : ContentFormat.Text);
+
             using var folderPath = new StringWriter();
             int exitCode;
             using (var host = AppHost.Build(configureServices))
             {
-                exitCode = await host.Services.GetRequiredService<ScrapeHandler>().RunAsync(
-                    result.GetRequiredValue(url),
-                    result.GetValue(output),
-                    result.GetValue(force),
-                    folderPath,
-                    ct);
+                exitCode = await host.Services.GetRequiredService<ScrapeHandler>().RunAsync(options, folderPath, ct);
             }
 
             // The log is written in the background until the host is disposed.

@@ -17,17 +17,18 @@ public sealed class ResultWriterTests : IDisposable
         await ResultWriter.WriteAsync(
             _folder.FullPath,
             [new("https://example.com/b"), new("http://example.com/a?x=1&y=2#z")],
-            ["Title", "Привіт"],
+            [new(BlockKind.Heading, "Title", Level: 1), new(BlockKind.Paragraph, "Привіт\nдруже")],
+            ContentFormat.Text,
             Ct);
 
         Assert.Equal(["https://example.com/b", "http://example.com/a?x=1&y=2#z"], await ReadLinesAsync("List.txt"));
-        Assert.Equal(["Title", "Привіт"], await ReadLinesAsync("Content.txt"));
+        Assert.Equal(["Title", "Привіт", "друже"], await ReadLinesAsync("Content.txt"));
     }
 
     [Fact]
     public async Task WriteAsync_WithNothingFound_WritesEmptyFiles()
     {
-        await ResultWriter.WriteAsync(_folder.FullPath, [], [], Ct);
+        await ResultWriter.WriteAsync(_folder.FullPath, [], [], ContentFormat.Text, Ct);
 
         Assert.Empty(await ReadLinesAsync("List.txt"));
         Assert.Empty(await ReadLinesAsync("Content.txt"));

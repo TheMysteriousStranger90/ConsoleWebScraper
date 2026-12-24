@@ -17,7 +17,7 @@ The `scrape` command needs version 1.4.0 or later. Older versions have only the 
 ### Command
 
 ```
-ConsoleWebScraper scrape <url> [--output <dir>] [--force]
+ConsoleWebScraper scrape <url> [--output <dir>] [--force] [--format text|markdown]
 ```
 
 | Argument | Meaning |
@@ -25,6 +25,7 @@ ConsoleWebScraper scrape <url> [--output <dir>] [--force]
 | `<url>` | Address of the page. It must start with `http://` or `https://`. |
 | `-o`, `--output <dir>` | Folder for the result. Without it, each run creates `WebScrapperProject\<yyyyMMddHHmmss>` on your desktop. |
 | `--force` | Use the folder even if it is not empty. Files with the same names are overwritten, all others stay. |
+| `--format text\|markdown` | How to save the text of the page: `Content.txt` with one paragraph per line (default), or `Content.md` with headings, lists and code blocks. |
 
 Examples:
 
@@ -32,6 +33,7 @@ Examples:
 .\ConsoleWebScraper.exe scrape https://example.com
 .\ConsoleWebScraper.exe scrape https://example.com --output C:\data\example
 .\ConsoleWebScraper.exe scrape https://example.com --output C:\data\example --force
+.\ConsoleWebScraper.exe scrape https://example.com --output C:\data\markdown --format markdown
 ```
 
 Press Ctrl+C to stop. Files that are already complete stay in the folder.
@@ -71,12 +73,13 @@ Keep the first line if the path can contain letters outside the code page of you
 ```
 <dir>/
   List.txt      links of the page, one full address per line, without repeats
-  Content.txt   visible text of the page
+  Content.txt   visible text of the page, or Content.md with --format markdown
   Images/       images of the page
   scraper.log   what was saved, skipped or retried
 ```
 
 - Relative links are saved as full addresses. Only `http` and `https` links are saved.
+- Each paragraph, heading, list item and table row is one line of `Content.txt`. The cells of a row are separated by ` | `.
 - Images with the same name get a number: `logo.png`, `logo-2.png`.
 - If the page itself cannot be loaded, no folder is created.
 
