@@ -55,6 +55,16 @@ public sealed class WebScraperServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveContentToDoc_WithoutText_WritesAnEmptyFile()
+    {
+        var file = _folder.Combine("Content.txt");
+
+        await _service.SaveContentToDoc(file, "<table><tr><td>&nbsp;</td></tr></table>");
+
+        Assert.Empty(await File.ReadAllLinesAsync(file, Ct));
+    }
+
+    [Fact]
     public async Task SaveImagesToDoc_WithRelativeSource_SavesTheImageBytes()
     {
         byte[] image = [0x89, 0x50, 0x4E, 0x47, 0x00, 0xFF];

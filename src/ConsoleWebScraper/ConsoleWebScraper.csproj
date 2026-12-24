@@ -9,4 +9,8 @@
     <PackageReference Include="Ninject" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ConsoleWebScraper.Tests" />
+  </ItemGroup>
+
 </Project>
